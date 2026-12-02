@@ -43,6 +43,7 @@ function profile(over: Partial<ProfileData> = {}): ProfileData {
     handCoaching: true,
     showOdds: true,
     haptics: false,
+    dramaticAnimation: true,
     daily: null,
     owned: [],
     deckFace: 'classic',

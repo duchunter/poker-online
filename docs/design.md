@@ -168,8 +168,15 @@ blips in keeping with the anti-casino aesthetic, not casino jingles.
     nearly square and the arc has no room to give. Five opponents or fewer never see
     either. Checked by eye from 360 to 412 wide; at 320 by 568 even a six-seat
     table's plates touch.
-  - **Board**: five outlined places on the cloth, not five card backs. Cards drop and
-    flip over (`BoardCard`), the flop staggered.
+  - **Board**: five outlined places on the cloth, not five card backs. Community cards
+    fly in face down from the right edge, flip face up in flight and hover before
+    dropping. Each neighbor lifts the edge nearest the impact first, goes airborne,
+    then touches down on that same edge before settling flat. Higher ranks hover
+    longer and send their neighbors higher. On impact, a periwinkle ring expands
+    on the felt where a jack, queen, king or ace lands and fades over 900 ms. The next
+    card enters as soon as the previous card lands, while neighboring cards hop and the ring fades.
+    Settings → Dramatic animation switches back to the staggered
+    flip. Reduced motion uses a short face-up fade.
   - **Chips**: `ChipStack` draws a bet as a small stack (counted in small blinds, four
     muted clay colours, `--color-chip-*`) in front of each seat; at the end of a street
     the stacks slide into the pot, and at the end of a hand the pot slides to the

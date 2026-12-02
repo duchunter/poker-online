@@ -94,6 +94,7 @@ export function RoomTable({
   const finish = tableFinishById(useProfile((s) => s.tableFinish))
   const ring = avatarRingById(useProfile((s) => s.avatarRing))
   const dealerButton = dealerButtonById(useProfile((s) => s.dealerButton))
+  const dramaticAnimation = useProfile((s) => s.dramaticAnimation)
   const showOdds = useProfile((s) => s.showOdds)
   const tableStyle = useMemo(() => ({ ring, button: dealerButton }), [ring, dealerButton])
   const seatActions = useSeatActions(hand, handIndex)
@@ -376,6 +377,7 @@ export function RoomTable({
           >
             <TableFelt geometry={g} swatch={finish?.swatch} accent={accent} compact={isMobile} />
             <FeltStage
+              dramaticAnimation={dramaticAnimation}
               hand={hand}
               handIndex={handIndex}
               geometry={g}

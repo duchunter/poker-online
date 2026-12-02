@@ -15,12 +15,13 @@
 // way `FeltBackdrop` takes them. No texture, no neon, nothing that loops except
 // the turn ring, and that stops for reduced motion.
 
+import { useLayoutEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { CardBack } from '@/components/CardBack'
 import { PlayingCard, SIZES } from '@/components/PlayingCard'
 import { venueImage } from '@/components/menu/VenueArt'
 import type { CardBackDesign } from '@/config/cardBacks'
-import type { Card } from '@/lib/poker/cards'
+import { RANKS, type Card } from '@/lib/poker/cards'
 import type { FeltGeometry } from '@/lib/tableSeats'
 import { cn } from '@/lib/utils'
 
@@ -206,46 +207,246 @@ export function BoardSlot() {
   )
 }
 
-/**
- * A board card, dealt: it drops onto its place and turns over.
- *
- * The flop's three arrive one after another; the turn and river on their own.
- * Under reduced motion the transforms are skipped by `MotionConfig` upstairs and
- * the card simply fades in face up.
- */
+function BoardCardSides({ card, back }: { card: Card; back: CardBackDesign }) {
+  return (
+    <>
+      <div style={{ backfaceVisibility: 'hidden' }}>
+        <PlayingCard card={card} size="felt" />
+      </div>
+      <div
+        className="absolute inset-0"
+        style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
+      >
+        <CardBack design={back} size="felt" />
+      </div>
+    </>
+  )
+}
+
+// A card can mount on the same render as its neighbor (flop or all-in runout),
+// or on a later street while the previous deal is still in flight.
+const boardDeals = new WeakMap<Element, Promise<void>>()
+
+function DroppedBoardCard({ card, back }: { card: Card; back: CardBackDesign }) {
+  const slot = useRef<HTMLDivElement>(null)
+  const flight = useRef<HTMLDivElement>(null)
+  const sides = useRef<HTMLDivElement>(null)
+  const shadow = useRef<HTMLDivElement>(null)
+  const glow = useRef<HTMLSpanElement>(null)
+  const rank = RANKS.indexOf(card.rank)
+
+  useLayoutEffect(() => {
+    const node = slot.current
+    const movingCard = flight.current
+    const cardSides = sides.current
+    const castShadow = shadow.current
+    const impactGlow = glow.current
+    if (!node || !movingCard || !cardSides || !castShadow) return
+
+    const previous = node.previousElementSibling
+    const previousDeal = previous && boardDeals.get(previous)
+    const animations: Animation[] = []
+    let cancelled = false
+
+    const deal = async () => {
+      if (previousDeal) await previousDeal
+      if (cancelled) return
+      const flightMs = 300
+      const minHoldMs = 50
+      const holdMs = minHoldMs + 15 * rank
+      const dropMs = 120
+      const duration = flightMs + holdMs + dropMs
+      const bounds = node.getBoundingClientRect()
+      const fromRight = window.innerWidth - bounds.left + bounds.width / 2
+      const airborneScale = 1.6
+      const entrance = `translate(${fromRight}px, -160%) scale(${airborneScale})`
+      const hover = `translate(0px, -84%) scale(${airborneScale})`
+      const arrival = flightMs / duration
+      const release = (flightMs + holdMs) / duration
+      const timing = { duration, fill: 'backwards' } as const
+      const fall = movingCard.animate(
+        [
+          { transform: entrance, easing: 'cubic-bezier(.25,.55,.35,1)' },
+          { transform: hover, offset: arrival },
+          { transform: hover, offset: release, easing: 'cubic-bezier(.55,.02,.88,.45)' },
+          { transform: 'translate(0px, 0%) scale(1)' },
+        ],
+        timing,
+      )
+      const flip = cardSides.animate(
+        [
+          { transform: 'rotateY(180deg)' },
+          { transform: 'rotateY(180deg)', offset: 0.28, easing: 'ease-in-out' },
+          { transform: 'rotateY(0deg)' },
+        ],
+        { duration: flightMs, fill: 'backwards' },
+      )
+      const shade = castShadow.animate(
+        [
+          { opacity: 0, transform: 'scale(.72)', filter: 'blur(9px)' },
+          { opacity: 0, offset: arrival * 0.55 },
+          { opacity: 0.36, transform: 'scale(.78)', filter: 'blur(8px)', offset: arrival },
+          { opacity: 0.36, transform: 'scale(.78)', filter: 'blur(8px)', offset: release },
+          { opacity: 0.65, transform: 'scale(.98)', filter: 'blur(2px)' },
+        ],
+        timing,
+      )
+      animations.push(fall, flip, shade)
+      node.style.visibility = 'visible'
+      await Promise.allSettled(animations.map((animation) => animation.finished))
+      if (cancelled) return
+
+      node.dataset.landed = 'true'
+      const hops = [
+        liftNeighbor(node.previousElementSibling, 'right', rank),
+        liftNeighbor(node.nextElementSibling, 'left', rank),
+      ].filter((animation) => animation !== undefined)
+      animations.push(...hops)
+      if (impactGlow) {
+        animations.push(
+          impactGlow.animate(
+            [
+              { opacity: 0, transform: 'scale(.5)', easing: 'ease-out' },
+              { opacity: 1, transform: 'scale(.9)', offset: 0.12, easing: 'ease-out' },
+              { opacity: 0.68, transform: 'scale(1.18)', offset: 0.5 },
+              { opacity: 0, transform: 'scale(1.45)' },
+            ],
+            { duration: 900 },
+          ),
+        )
+      }
+    }
+
+    boardDeals.set(node, deal())
+    return () => {
+      cancelled = true
+      for (const animation of animations) animation.cancel()
+      boardDeals.delete(node)
+      node.style.removeProperty('visibility')
+      delete node.dataset.landed
+    }
+  }, [rank])
+
+  return (
+    <div ref={slot} className="invisible relative rounded-xl">
+      {rank >= RANKS.indexOf('J') && (
+        <span
+          ref={glow}
+          aria-hidden
+          className="pointer-events-none absolute -z-10 opacity-0"
+          style={{
+            inset: '-47% -82%',
+            backgroundImage:
+              'radial-gradient(ellipse closest-side, transparent 64%, var(--color-pip) 69% 77%, color-mix(in srgb, var(--color-pip) 35%, transparent) 87%, transparent 100%)',
+          }}
+        />
+      )}
+      <div
+        ref={shadow}
+        aria-hidden
+        className="absolute inset-0 rounded-xl bg-table-shade opacity-0"
+      />
+      <div
+        ref={flight}
+        data-board-card
+        className="pointer-events-none"
+        style={{ perspective: 600 }}
+      >
+        <div ref={sides} className="relative" style={{ transformStyle: 'preserve-3d' }}>
+          <BoardCardSides card={card} back={back} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function liftNeighbor(
+  node: Element | null,
+  impactEdge: 'left' | 'right',
+  landingRankIndex: number,
+) {
+  if (!(node instanceof HTMLElement) || node.dataset.landed !== 'true') return
+  const card = node.querySelector<HTMLElement>(':scope > [data-board-card]')
+  if (!card?.offsetWidth) return
+  const width = card.offsetWidth
+  const cardHeight = card.offsetHeight
+  const edgeLift = cardHeight * (0.04 + 0.012 * landingRankIndex)
+  const rankFraction = landingRankIndex / (RANKS.length - 1)
+  const peakLift = edgeLift + cardHeight * 0.42 * rankFraction ** 2.5
+  const scale = 1.02 + 0.005 * landingRankIndex
+
+  // Project the two edge heights onto the felt. Their midpoint sets the lift,
+  // and their difference tilts the face while keeping each long edge upright.
+  const pose = (near: number, far: number, zoom = 1) => {
+    const lift = (near + far) / 2
+    const slope = (impactEdge === 'right' ? far - near : near - far) / width
+    const projectedWidth = Math.sqrt(Math.max(0, 1 - slope * slope))
+    return {
+      transform: `translateY(${-lift}px) scale(${zoom}) matrix(${projectedWidth}, ${slope}, 0, 1, 0, 0)`,
+      filter: lift
+        ? `drop-shadow(0 ${lift / zoom}px ${lift / 3}px var(--color-table-shade))`
+        : 'drop-shadow(0 0 0 transparent)',
+    }
+  }
+
+  const resting = pose(0, 0)
+  return card.animate(
+    [
+      { ...resting, easing: 'cubic-bezier(.2,.65,.35,1)' },
+      { ...pose(edgeLift * 0.9, 0), offset: 0.2, easing: 'ease-out' },
+      { ...pose(peakLift, peakLift, scale), offset: 0.48, easing: 'ease-in' },
+      { ...pose(0, edgeLift * 0.7), offset: 0.8, easing: 'ease-in' },
+      resting,
+    ],
+    { duration: 190 + 10 * landingRankIndex },
+  )
+}
+
 export function BoardCard({
   card,
   index,
   back,
+  dramatic,
+  calm,
 }: {
   card: Card
   index: number
   back: CardBackDesign
+  dramatic: boolean
+  calm: boolean
 }) {
+  // Changing the setting mid-hand applies to the next deal.
+  const [drop] = useState(dramatic)
+  const flipSlot = useRef<HTMLDivElement>(null)
+  if (calm) {
+    return (
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}>
+        <PlayingCard card={card} size="felt" />
+      </motion.div>
+    )
+  }
+  if (drop) return <DroppedBoardCard card={card} back={back} />
   const delay = index < 3 ? index * 0.13 : 0.05
   return (
     <motion.div
+      ref={flipSlot}
       style={{ perspective: 900 }}
       initial={{ opacity: 0, y: -26, scale: 0.9 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ type: 'spring', stiffness: 320, damping: 26, delay }}
     >
       <motion.div
+        data-board-card
         className="relative"
         style={{ transformStyle: 'preserve-3d' }}
         initial={{ rotateY: 180 }}
         animate={{ rotateY: 0 }}
         transition={{ type: 'spring', stiffness: 170, damping: 19, delay: delay + 0.08 }}
+        onAnimationComplete={() => {
+          if (flipSlot.current) flipSlot.current.dataset.landed = 'true'
+        }}
       >
-        <div style={{ backfaceVisibility: 'hidden' }}>
-          <PlayingCard card={card} size="felt" />
-        </div>
-        <div
-          className="absolute inset-0"
-          style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
-        >
-          <CardBack design={back} size="felt" />
-        </div>
+        <BoardCardSides card={card} back={back} />
       </motion.div>
     </motion.div>
   )

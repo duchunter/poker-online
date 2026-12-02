@@ -47,6 +47,7 @@ export function SettingsDialog({
           <TextSizeSection />
           <SoundSection />
           <HapticsSection />
+          <DramaticAnimationSection />
           <TableTalkSection />
           <HandCoachingSection />
           <OddsSection />
@@ -165,6 +166,22 @@ function SoundSection() {
         sound.setMuted(next)
         setMuted(next)
         if (!next) sound.play('tap')
+      }}
+    />
+  )
+}
+
+function DramaticAnimationSection() {
+  const enabled = useProfile((s) => s.dramaticAnimation)
+  const setEnabled = useProfile((s) => s.setDramaticAnimation)
+  return (
+    <ToggleRow
+      label="Dramatic animation"
+      hint="Community cards drop onto the felt. Higher ranks make neighboring cards hop higher."
+      checked={enabled}
+      onChange={() => {
+        sound.play('tap')
+        setEnabled(!enabled)
       }}
     />
   )

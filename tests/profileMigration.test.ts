@@ -341,3 +341,8 @@ test('a player who switched the win odds off keeps them off', (t) => {
   const current = { ...v11(), showOdds: false }
   t.false(migrateProfile(current, PERSIST_VERSION).showOdds)
 })
+
+test('v26 profiles get dramatic deals and a saved opt-out survives migration', (t) => {
+  t.true(migrateProfile(v11(), 26).dramaticAnimation)
+  t.false(migrateProfile({ ...v11(), dramaticAnimation: false }, PERSIST_VERSION).dramaticAnimation)
+})

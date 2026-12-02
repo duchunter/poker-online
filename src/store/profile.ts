@@ -175,6 +175,7 @@ export interface ProfileState {
   showOdds: boolean
   /** Short vibration on the physical moments (see lib/haptics). Off by default. */
   haptics: boolean
+  dramaticAnimation: boolean
   /** The most recent Daily Deal played (only today's gates anything). */
   daily: DailyRecord | null
   /** Consecutive UTC days with a hand played at any table, and the longest run (lib/streak). */
@@ -309,6 +310,7 @@ export interface ProfileState {
   setHandCoaching: (value: boolean) => void
   setShowOdds: (value: boolean) => void
   setHaptics: (value: boolean) => void
+  setDramaticAnimation: (value: boolean) => void
   /** Buy a Chip Shop item: deducts the price, records ownership. No-op if owned or short. */
   buyItem: (id: string, price: number) => void
   setDeckFace: (id: string) => void
@@ -352,7 +354,7 @@ export interface ProfileState {
 /** The dealer button everybody starts with — free, and the one already on the table. */
 const DEFAULT_DEALER_BUTTON = DEALER_BUTTONS[0].id
 
-export const PERSIST_VERSION = 26
+export const PERSIST_VERSION = 27
 const PERSIST_KEY = 'pip.profile'
 
 /** A kind you have never answered a spot from. */
@@ -386,6 +388,7 @@ export const useProfile = create<ProfileState>()(
       handCoaching: true,
       showOdds: true,
       haptics: false,
+      dramaticAnimation: true,
       daily: null,
       streak: emptyStreak(),
       owned: [],
@@ -505,6 +508,7 @@ export const useProfile = create<ProfileState>()(
       setHandCoaching: (value) => set({ handCoaching: value }),
       setShowOdds: (value) => set({ showOdds: value }),
       setHaptics: (value) => set({ haptics: value }),
+      setDramaticAnimation: (value) => set({ dramaticAnimation: value }),
       buyItem: (id, price) =>
         set((s) => {
           // Spending never moves peakRoll — rank is about winnings, not thrift.
@@ -613,6 +617,7 @@ export const useProfile = create<ProfileState>()(
           handCoaching: true,
           showOdds: true,
           haptics: false,
+          dramaticAnimation: true,
           daily: null,
           streak: emptyStreak(),
           owned: [],
@@ -795,6 +800,7 @@ export function migrateProfile(persisted: unknown, fromVersion: number): Profile
   // v25 → v26: the win % became something you can switch off. Everybody keeps
   // seeing it until they do.
   if (fromVersion < 26) s.showOdds = true
+  if (fromVersion < 27) s.dramaticAnimation = true
   return s
 }
 

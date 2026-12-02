@@ -7,11 +7,12 @@
 // move identically. Like everything in this folder it reads no store: the hand
 // and where each seat sits are handed in.
 
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import { CountUp } from '@/components/CountUp'
 import type { CardBackDesign } from '@/config/cardBacks'
 import { potSize, type HandState } from '@/lib/poker/engine'
 import type { FeltGeometry, SeatPoint } from '@/lib/tableSeats'
+import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useMoney } from '@/lib/useMoney'
 import { cn } from '@/lib/utils'
 import { BoardCard, BoardSlot, ChipStack } from './surface'
@@ -24,6 +25,7 @@ export function FeltStage({
   betPoint,
   back,
   compact,
+  dramaticAnimation,
   potWinners,
 }: {
   hand: HandState
@@ -34,11 +36,12 @@ export function FeltStage({
   betPoint: (id: string) => SeatPoint
   back: CardBackDesign
   compact: boolean
+  dramaticAnimation: boolean
   /** Who the pot slides to, once the hand is settled. */
   potWinners: string[]
 }) {
   const money = useMoney()
-  const calm = useReducedMotion() === true
+  const calm = useMediaQuery('(prefers-reduced-motion: reduce)')
   const pot = potSize(hand)
   // Chips are counted in small blinds, so a stack reads the same at any stake.
   const unit = hand.smallBlind
@@ -62,7 +65,14 @@ export function FeltStage({
           {Array.from({ length: 5 }).map((_, i) => {
             const card = hand.community[i]
             return card ? (
-              <BoardCard key={`${card.rank}${card.suit}`} index={i} card={card} back={back} />
+              <BoardCard
+                key={`${handIndex}-${card.rank}${card.suit}`}
+                index={i}
+                card={card}
+                back={back}
+                dramatic={dramaticAnimation}
+                calm={calm}
+              />
             ) : (
               <BoardSlot key={`slot-${i}`} />
             )

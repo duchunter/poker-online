@@ -73,6 +73,7 @@ export function Table() {
   const cardBack = cardBackById(useProfile((s) => s.cardBack))
   const roll = useProfile((s) => s.roll)
   const venueRecords = useProfile((s) => s.venueRecords)
+  const dramaticAnimation = useProfile((s) => s.dramaticAnimation)
   const showOdds = useProfile((s) => s.showOdds)
   // The freeroll offer opens a table, so it is decided on the spendable Roll by
   // the same function the route uses (lib/sitDown). The rebuy below is not: it
@@ -438,6 +439,7 @@ export function Table() {
             />
 
             <FeltStage
+              dramaticAnimation={dramaticAnimation}
               hand={hand}
               handIndex={handIndex}
               geometry={g}
