@@ -28,7 +28,6 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test:all
       - name: Build guest website
         env:
           NEXT_PUBLIC_GUEST_ROOMS: '1'

@@ -33,10 +33,10 @@ def active_release(config):
     return Path(os.fsdecode(matches[0][1]))
 
 
-def fetch(url):
+def fetch_local(url, *options):
     return subprocess.check_output([
-        'curl', '-fsS', '--connect-timeout', '5', '--max-time', '12',
-        '--retry', '4', '--retry-connrefused', '--retry-delay', '1', url])
+        'curl', '--noproxy', '*', '-fsS', '--connect-timeout', '5', '--max-time', '12',
+        '--retry', '4', '--retry-connrefused', '--retry-delay', '1', *options, url])
 
 
 def install(source, target):
@@ -102,18 +102,16 @@ def deploy(sha, stage):
             install(stage / 'workerd', ROOMS / 'workerd')
             install(stage / 'rooms.js', ROOMS / 'index.js')
             subprocess.run(['systemctl', 'restart', 'pip-rooms'], check=True)
-            if json.loads(fetch('http://127.0.0.1:8787/health')).get('ok') is not True:
+            if json.loads(fetch_local('http://127.0.0.1:8787/health')).get('ok') is not True:
                 raise RuntimeError('Local room health check failed')
             install(stage / 'new.conf', NGINX)
             subprocess.run(['systemctl', 'reload', 'pip-web'], check=True)
-            if json.loads(fetch('https://rooms.vnyuh.com/health')).get('ok') is not True:
-                raise RuntimeError('Public room health check failed')
-            for attempt in range(5):
-                if stamp[0] in fetch(f'https://poker.vnyuh.com/sw.js?release={dest.name}&probe={attempt}'):
+            for _ in range(5):
+                if stamp[0] in fetch_local('http://127.0.0.1/sw.js', '-H', 'Host: poker.vnyuh.com'):
                     break
                 time.sleep(1)
             else:
-                raise RuntimeError('Public website has the wrong build ID')
+                raise RuntimeError('Local website has the wrong build ID')
         except BaseException:
             install(stage / 'old.conf', NGINX)
             for filename in ('workerd', 'index.js'):

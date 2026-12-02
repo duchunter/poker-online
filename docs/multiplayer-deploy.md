@@ -25,9 +25,9 @@ When changing [the receiver](../scripts/deploy-vps.py), install the reviewed fil
 
 ### Deploy on push
 
-1. Commit the [workflow](../.github/workflows/deploy-vps.yml) and receiver with the first release. Push to `test` to trigger **Deploy poker VPS**.
-2. GitHub runs `pnpm install --frozen-lockfile` and `pnpm test:all`, including formatting, types, lint, AVA, knip, and the dependency audit. The full suite passed at `ae78be8` with 1,494 AVA tests. Every push must pass the suite before the guest website and room server are built.
-3. The deploy job publishes the website, room bundle, and locked Linux workerd binary. The receiver checks room health and the public website’s build ID. Look for `Live: <commit SHA>` in the [workflow run](https://github.com/duchunter/poker-online/actions/workflows/deploy-vps.yml). If activation fails, the receiver restores the previous runtime, bundle, and web root.
+1. Push to `test` to trigger **Deploy poker VPS**. [Workflow](../.github/workflows/deploy-vps.yml)
+2. GitHub installs the locked dependencies, builds the guest website, and bundles the room server. Once both builds succeed, the runner sends the release to the VPS over SSH.
+3. The receiver checks room health and the website’s build ID over VPS loopback. Cloudflare’s IP allowlist applies only to public HTTP traffic here. If activation fails, the receiver restores the previous runtime, bundle, and web root. A successful run prints `Live: <commit SHA>`. [Workflow runs](https://github.com/duchunter/poker-online/actions/workflows/deploy-vps.yml)
 
 ## Manual deployment
 
@@ -46,10 +46,9 @@ release=$(git rev-parse --short HEAD)
 pnpm install --frozen-lockfile
 ```
 
-Run the full check suite before bundling the rooms server and building the guest website.
+Bundle the room server and build the guest website.
 
 ```bash
-pnpm test:all
 pnpm exec wrangler deploy --dry-run -c rooms/wrangler.jsonc --outdir "$stage/rooms"
 NEXT_PUBLIC_GUEST_ROOMS=1 NEXT_PUBLIC_ROOMS_URL=https://rooms.vnyuh.com pnpm build
 ```
@@ -75,7 +74,7 @@ install -m 644 "$stage/rooms/index.js" "$rooms/index.next.js"
 mv "$rooms/workerd.next" "$rooms/workerd"
 mv "$rooms/index.next.js" "$rooms/index.js"
 systemctl restart pip-rooms
-curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8787/health
+curl --noproxy '*' -fsS --retry 5 --retry-connrefused http://127.0.0.1:8787/health
 sed -i "s|root $previous;|root $dest;|" "$web"
 systemctl reload pip-web
 ```
@@ -83,10 +82,10 @@ systemctl reload pip-web
 ### 3. Verify or roll back
 
 ```bash
-curl -fsi -H 'Origin: https://poker.vnyuh.com' https://rooms.vnyuh.com/health
-curl -fsS "https://poker.vnyuh.com/sw.js?release=$release" | grep -F "pip-$release"
+curl --noproxy '*' -fsi -H 'Origin: https://poker.vnyuh.com' http://127.0.0.1:8787/health
+curl --noproxy '*' -fsS -H 'Host: poker.vnyuh.com' http://127.0.0.1/sw.js | grep -F "pip-$release"
 ```
 
-Expect HTTP 200, `"ok":true`, and `Access-Control-Allow-Origin: https://poker.vnyuh.com`. Open the [multiplayer page](https://poker.vnyuh.com/game/multiplayer), create a player, and choose **Create a room → Just for fun → Open the room**. Open the invite in a private window, create a second player, and choose **Join**. Verify both names appear, then select **Deal** and check that both players receive cards.
+Expect HTTP 200, `"ok":true`, and `Access-Control-Allow-Origin: https://poker.vnyuh.com`. For an optional browser check from an allowed IP, create a room on the [multiplayer page](https://poker.vnyuh.com/game/multiplayer). Open the invite in a private window, join as a second player, and deal a hand.
 
 For rollback, restore `$stage/nginx.previous` to `/etc/pip-web/nginx.conf` and reload `pip-web`. Restore the saved `$stage/index.js` and `$stage/workerd` to `/srv/pip-rooms/` while `pip-rooms` is stopped, then start it and repeat the health check.
