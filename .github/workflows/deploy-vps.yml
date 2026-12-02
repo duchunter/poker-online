@@ -1,0 +1,76 @@
+name: Deploy poker VPS
+
+on:
+  push:
+    branches: [test]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: poker-vps
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/test'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@f53f5227a9e83886ab598c617f3c170fab62f0d3 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:all
+      - name: Build guest website
+        env:
+          NEXT_PUBLIC_GUEST_ROOMS: '1'
+          NEXT_PUBLIC_ROOMS_URL: https://rooms.vnyuh.com
+        run: pnpm build
+      - name: Package website and rooms
+        run: |
+          pnpm exec wrangler deploy --dry-run -c rooms/wrangler.jsonc --outdir "$RUNNER_TEMP/rooms"
+          mkdir "$RUNNER_TEMP/payload"
+          cp "$RUNNER_TEMP/rooms/index.js" "$RUNNER_TEMP/payload/rooms.js"
+          cp node_modules/.pnpm/@cloudflare+workerd-linux-64@*/node_modules/@cloudflare/workerd-linux-64/bin/workerd "$RUNNER_TEMP/payload/workerd"
+          mv out "$RUNNER_TEMP/payload/web"
+          tar --hard-dereference -C "$RUNNER_TEMP/payload" -czf "$RUNNER_TEMP/poker.tgz" web rooms.js workerd
+      - name: Save release
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: poker-release
+          path: ${{ runner.temp }}/poker.tgz
+          compression-level: 0
+          retention-days: 1
+
+  deploy:
+    needs: build
+    environment: poker-vps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: poker-release
+          path: ${{ runner.temp }}
+      - name: Publish verified build
+        env:
+          SSH_KEY: ${{ secrets.POKER_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.POKER_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          key=$(mktemp)
+          hosts=$(mktemp)
+          trap 'rm -f "$key" "$hosts"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$hosts"
+          ssh -T -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$hosts" \
+            pip-deploy@209.38.85.44 "deploy $GITHUB_SHA" < "$RUNNER_TEMP/poker.tgz"
