@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Shuffle } from 'lucide-react'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
@@ -21,6 +22,7 @@ export function AvatarEditor({
   onSubmit,
   avatarSize = 132,
   compact = false,
+  faceGrid = false,
 }: {
   spec: AvatarSpec
   name: string
@@ -34,10 +36,21 @@ export function AvatarEditor({
    * the roomy default. Same elements either way, only the spacing changes.
    */
   compact?: boolean
+  /**
+   * A grid of faces to pick from, with Shuffle redrawing the grid instead of
+   * the face. Off for onboarding, where one tap to a new face is the point.
+   */
+  faceGrid?: boolean
 }) {
+  // The first cell is always the face being worn, so a player browsing the
+  // grid can get back to it. Seeded once on mount: the dialog mounts the form
+  // only while open, so every opening deals a fresh hand of faces.
+  const [faces, setFaces] = useState(() => dealFaces(spec.seed))
+
   const shuffle = () => {
     sound.play('tap')
-    onSpecChange({ ...spec, seed: freshSeed() })
+    if (faceGrid) setFaces(dealFaces(spec.seed))
+    else onSpecChange({ ...spec, seed: freshSeed() })
   }
 
   return (
@@ -58,8 +71,34 @@ export function AvatarEditor({
           compact ? 'py-1.5' : 'py-2',
         )}
       >
-        <Shuffle className="size-4" /> Shuffle
+        <Shuffle className="size-4" /> {faceGrid ? 'More faces' : 'Shuffle'}
       </button>
+
+      {faceGrid && (
+        <div className="grid grid-cols-4 gap-2">
+          {faces.map((seed, i) => {
+            const isSelected = spec.seed === seed
+            return (
+              <button
+                key={seed}
+                type="button"
+                aria-pressed={isSelected}
+                aria-label={i === 0 ? 'Current face' : `Face ${i + 1}`}
+                onClick={() => {
+                  sound.play('tap')
+                  onSpecChange({ ...spec, seed })
+                }}
+                className={cn(
+                  'rounded-full ring-2 ring-transparent ring-offset-2 ring-offset-background transition hover:scale-105 active:scale-95',
+                  isSelected && 'ring-foreground/70',
+                )}
+              >
+                <PlayerAvatar spec={{ ...spec, seed }} size={44} />
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       <div className="flex gap-2">
         {AVATAR_BG_SWATCHES.map((swatch) => {
@@ -97,4 +136,9 @@ export function AvatarEditor({
       />
     </div>
   )
+}
+
+/** The face being worn, then seven new ones. */
+function dealFaces(current: string): string[] {
+  return [current, ...Array.from({ length: 7 }, freshSeed)]
 }

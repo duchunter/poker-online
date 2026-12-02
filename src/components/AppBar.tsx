@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChevronLeft, Palette, Settings } from 'lucide-react'
+import { ChevronLeft, Palette, Settings, UserRound } from 'lucide-react'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { ProfileDialog } from '@/components/profile/ProfileDialog'
 import { SettingsDialog } from '@/components/settings/SettingsDialog'
@@ -12,6 +12,7 @@ import { useProfile } from '@/store/profile'
 import { avatarRingById } from '@/config/cosmetics'
 import { rankFor } from '@/config/ranks'
 import { sound } from '@/lib/sound'
+import { useHydrated } from '@/lib/useHydrated'
 import { cn } from '@/lib/utils'
 
 type Leading = 'profile' | 'back' | 'none'
@@ -64,6 +65,9 @@ export function AppBar({
   // The player's own ring, on the player's own face. Every other avatar in
   // the app belongs to somebody in the cast and wears nothing.
   const ring = avatarRingById(avatarRing)
+  // The profile lives in localStorage, so the server renders the bar without
+  // it; the right-hand face waits for the client to avoid a hydration mismatch.
+  const hydrated = useHydrated()
   const [profileOpen, setProfileOpen] = useState(false)
   const [styleOpen, setStyleOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -147,12 +151,33 @@ export function AppBar({
               >
                 <Settings className="size-4" />
               </button>
+              {/* The player's own face, last in the row: edit name and avatar
+                  from any screen, not only from the lobby's leading avatar. */}
+              <button
+                onClick={() => {
+                  sound.play('tap')
+                  setProfileOpen(true)
+                }}
+                className="ml-0.5 rounded-full p-1 text-muted-foreground transition hover:bg-foreground/5 hover:text-foreground active:scale-95"
+                aria-label="Edit player"
+                title={hydrated && name ? name : 'Edit player'}
+              >
+                {hydrated && avatar ? (
+                  <PlayerAvatar spec={avatar} size={28} ring={ring} />
+                ) : (
+                  <span className="grid size-7 place-items-center">
+                    <UserRound className="size-4" />
+                  </span>
+                )}
+              </button>
             </>
           )}
         </div>
       </div>
 
-      {leading === 'profile' && <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} />}
+      {(chrome || leading === 'profile') && (
+        <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} />
+      )}
       {chrome && (
         <>
           <StyleDialog open={styleOpen} onOpenChange={setStyleOpen} />
