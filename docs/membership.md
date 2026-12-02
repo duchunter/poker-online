@@ -249,8 +249,9 @@ interface MembersOnly { membersOnly?: boolean }
 included(thing, member) // → member || !thing.membersOnly
 ```
 
-Carried by drill kinds (`config/drills.ts`), venues (`config/venues.ts`), card backs
-(`config/cardBacks.ts`, inside `unlock`), and built tables. **Absent means free forever** and
+Carried by drill kinds (`config/drills.ts`), venues (`config/venues.ts`), and built tables.
+(Card backs and other cosmetics still carry the flag, but since 2026-12-02 it
+gates nothing — every style item is open to everybody.) **Absent means free forever** and
 that is not a default anyone may change later — a thing that ships without the flag has
 given itself away.
 
@@ -314,6 +315,11 @@ report has nothing to say. The test names `RunRecap.tsx` as the only file allowe
 it still takes `member` from the table rather than asking.
 
 ## The cosmetics denominator
+
+> **2026-12-02: the members' shelf is gone.** Every style item is open to
+> everybody (see [shop.md](./shop.md)), so the `cosmetics` feature was removed
+> from `MEMBERSHIP_FEATURES` and the `/membership` page no longer sells it. What
+> follows is history from before that date.
 
 **Member cosmetics count in their own collection and never in the main shelf's `X of N`**
 (Will, 2026-08-14). A free player's collection reading permanently incomplete because of

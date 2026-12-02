@@ -82,9 +82,7 @@ import {
   type ShownPrice,
   useStorePrices,
 } from '@/lib/membership/store'
-import { SHOP_ITEMS } from '@/config/shop'
 import { DEEP_STACK_TABLES, SIDE_SHELF, SIDE_TABLES } from '@/config/venues'
-import { formatChips } from '@/lib/useMoney'
 import { sound } from '@/lib/sound'
 import { cn } from '@/lib/utils'
 
@@ -97,7 +95,6 @@ const STATS = [
     value: SIDE_SHELF.filter((f) => f.section === 'games' && f.membersOnly).length,
     label: 'more kinds of poker',
   },
-  { value: SHOP_ITEMS.filter((i) => i.membersOnly).length, label: 'for the members’ shelf' },
 ]
 
 /** The hero's one number, counted from the course rather than typed. */
@@ -143,7 +140,6 @@ const TOOLS: Record<string, { icon: typeof Target; tint: string }> = {
 }
 
 /** Have their own sections rather than a card or a row. */
-const SHELF_ID = 'cosmetics'
 const MULTIPLAYER_ID = 'multiplayer'
 
 /** What stays free, said as a list. Rule 1 in docs/membership.md is the long form. */
@@ -197,11 +193,10 @@ export function MembershipScreen() {
   const play = Object.keys(PLAY)
     .map((id) => sellable.find((f) => f.id === id))
     .filter((f): f is MembershipFeature => Boolean(f))
-  const shelf = sellable.find((f) => f.id === SHELF_ID)
   const multiplayer = sellable.find((f) => f.id === MULTIPLAYER_ID)
   // Anything shipped that has no card lands in the tools list, so a new
   // feature is on the page the moment it is marked shipped.
-  const tools = sellable.filter((f) => !PLAY[f.id] && f.id !== SHELF_ID && f.id !== MULTIPLAYER_ID)
+  const tools = sellable.filter((f) => !PLAY[f.id] && f.id !== MULTIPLAYER_ID)
   const coming = MEMBERSHIP_FEATURES.filter((f) => !f.shipped)
   const [currency, setCurrency] = useCurrency()
   // In the store app with purchases on, every price on the page is the store's,
@@ -274,12 +269,6 @@ export function MembershipScreen() {
             <PlayShelf features={play} />
           </Section>
 
-          {shelf && (
-            <Section id="shelf" eyebrow="Make it yours" title={shelf.title}>
-              <Shelf feature={shelf} />
-            </Section>
-          )}
-
           <Section
             id="plans"
             eyebrow="Price"
@@ -312,7 +301,7 @@ export function MembershipScreen() {
 
 // --- hero -----------------------------------------------------------------------
 
-/** The backs that come with it and the ones it lets you buy, fanned like a hand. */
+/** The foil backs, fanned like a hand. Decoration: every card back is free to everybody. */
 const FAN = [
   MEMBER_BACKS[0],
   MEMBER_SHOP_BACKS[0],
@@ -358,8 +347,8 @@ function Hero({ price, multiplayer }: { price: ShownPrice; multiplayer: boolean 
               'Multiplayer: open a room, send your friends the code, and play with your camera in your seat. '}
             {HERO.lessons} lessons with Webb, played on the felt. A report that reads every hand you
             have played and names what is costing you chips, in big blinds, with the hands it
-            happened in. Every session back on the table, hand by hand. Plus the side tables, the
-            games that are not Hold’em and the members’ shelf. The core game stays free, for good.
+            happened in. Every session back on the table, hand by hand. Plus the side tables and the
+            games that are not Hold’em. The core game stays free, for good.
           </p>
           {/* In the app the store's prices replace "…" after the first paint.
               iOS WebKit repainted only the old, narrower line, so the new one
@@ -448,7 +437,7 @@ function PillLink({
 
 function Stats() {
   return (
-    <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-3">
+    <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-3">
       {STATS.map((stat, i) => (
         <Reveal key={stat.label} delay={i * 0.05}>
           <div className="rounded-2xl border border-foreground/10 bg-foreground/[0.03] px-4 py-4 md:px-5 md:py-5">
@@ -611,80 +600,6 @@ function ToolRow({ feature }: { feature: MembershipFeature }) {
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{feature.blurb}</p>
       </div>
     </li>
-  )
-}
-
-// --- the shelf ------------------------------------------------------------------
-
-const SHELF_KIND_LABEL: Record<string, string> = {
-  back: 'Card back',
-  face: 'Deck',
-  finish: 'Table finish',
-  ring: 'Avatar ring',
-  button: 'Dealer button',
-  sound: 'Sound',
-}
-
-function Shelf({ feature }: { feature: MembershipFeature }) {
-  const items = SHOP_ITEMS.filter((item) => item.membersOnly && item.kind !== 'back')
-  const backs = [...MEMBER_BACKS, ...MEMBER_SHOP_BACKS]
-  return (
-    <Reveal>
-      <div className="overflow-hidden rounded-3xl border border-foreground/10 bg-foreground/[0.03]">
-        <div
-          data-mirror="skip"
-          aria-hidden
-          className="flex items-end justify-center gap-2 overflow-hidden bg-[#0A0A0A] px-4 pb-8 pt-10 md:gap-4 md:pb-12 md:pt-16 lg:gap-9"
-        >
-          {backs.map((design, i) => (
-            <motion.div
-              key={design.id}
-              initial={{ opacity: 0, y: 24 }}
-              whileInView={{ opacity: 1, y: i % 2 === 0 ? 0 : -10 }}
-              viewport={{ once: true, amount: 0.4 }}
-              whileHover={{ y: -18, rotate: i % 2 === 0 ? -3 : 3 }}
-              transition={{ ...SPRING, delay: i * 0.04 }}
-              className={cn(i > 3 && 'hidden sm:block')}
-            >
-              <div className="lg:scale-[1.3]">
-                <CardBack design={design} size="md" className="shadow-2xl shadow-black/60" />
-              </div>
-            </motion.div>
-          ))}
-        </div>
-        <div className="p-5 md:p-7">
-          <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground md:text-base">
-            {feature.blurb}
-          </p>
-          <ul className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {[
-              ...backs.map((b) => ({
-                id: b.id,
-                name: b.name,
-                kind: 'back',
-                price: b.unlock?.price ?? 0,
-              })),
-              ...items,
-            ].map((item) => (
-              <li
-                key={item.id}
-                className="flex items-center justify-between gap-3 rounded-xl bg-foreground/[0.04] px-3.5 py-2.5 text-sm"
-              >
-                <span className="min-w-0 truncate">
-                  <span className="font-medium">{item.name}</span>{' '}
-                  <span className="text-muted-foreground">
-                    · {SHELF_KIND_LABEL[item.kind] ?? item.kind}
-                  </span>
-                </span>
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                  {item.price > 0 ? `${formatChips(item.price)} chips` : 'Included'}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </Reveal>
   )
 }
 

@@ -378,17 +378,6 @@ export const MEMBERSHIP_FEATURES: readonly MembershipFeature[] = [
       'Stay at the table when you are knocked out and see it played down to one, every hand face up. Tap anyone still in for their cards and their chance of taking it. Only ever once you are out, so there is nothing to act on.',
     shipped: true,
   },
-  {
-    // Was "Member card backs", described as "one per member room, in that
-    // room's colour" — which named rooms that stopped existing when they
-    // collapsed into Deep Stack, the same way the `rooms` entry above did. The
-    // backs outlived the rooms, and there are five categories now.
-    id: 'cosmetics',
-    title: 'The members’ shelf',
-    blurb:
-      'Card backs that wear a real foil, a gilt ring round your avatar, a brass dealer button, a deep sound for the table and two more table finishes. Some come with the membership; the rest the membership lets you buy with chips you won — and anything you spend chips on stays yours for good, membership or not. Nothing in the Chip Shop is ever payable in money.',
-    shipped: true,
-  },
 ]
 
 /** The ones a page may advertise. */

@@ -5,6 +5,17 @@
 > (`owned` / `deckFace` / `tableFinish`, `PERSIST_VERSION` 10); the shop opens
 > from the home screen (`ShopDialog`), with Pearl behind the counter.
 
+> **2026-12-02: every style item is open to everybody.** Card backs (earned,
+> bought and member), decks, table finishes, rings, dealer buttons and sound
+> packs are all usable without a membership, chips or a venue win:
+> `cosmeticUnlocked` / `cardBackUnlocked` return true and the `…Purchasable`
+> twins return false. The Chip Shop lists every style row with "Use" and no
+> longer has a members' shelf; only **souvenirs** are still bought. `price`,
+> `membersOnly` and `unlock` stay on the registry entries as a record of where
+> each item sat (and `membersOnly` still decides which backs wear the foil), but
+> they gate nothing. Sections below that describe prices, earned backs and the
+> members' shelf are history from before this date.
+
 ## The two rules (non-negotiable)
 
 1. **Style and story, never edge.** Nothing earnable or buyable may affect

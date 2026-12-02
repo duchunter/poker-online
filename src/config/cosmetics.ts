@@ -48,39 +48,29 @@ export interface Cosmetic extends MembersOnly {
 /**
  * Can this player wear it?
  *
- * **A bought thing is bought**, which is why `price` is asked about first. A
- * member who let their membership lapse keeps every item they spent chips on,
- * member shelf or not: they paid in the currency that cannot be bought with
- * money and taking it back would be the exact move this app is positioned
- * against. What lapsing does take away is what was *included* — priceless
- * things, in the literal sense — and that is the trade a membership is.
+ * **Yes — every style item is open to everybody (2026-12-02).** No membership,
+ * no chips, no win. `price` and `membersOnly` stay on the registry entries as a
+ * record of where each item used to sit (and `membersOnly` still decides which
+ * card backs wear the foil), but neither gates anything any more. The
+ * parameters are kept so every caller keeps one shape to ask.
  */
 export function cosmeticUnlocked(
-  item: Cosmetic,
-  owned: ReadonlySet<string>,
-  member: boolean,
+  _item: Cosmetic,
+  _owned: ReadonlySet<string>,
+  _member: boolean,
 ): boolean {
-  if (item.price > 0) return owned.has(item.id)
-  return item.membersOnly ? member : true
+  return true
 }
 
 /**
- * Is the Buy button live?
- *
- * Separate from `cosmeticUnlocked` because the member shelf is the one place
- * where "you cannot use this" and "you cannot buy this" have different reasons,
- * and a single boolean would have to pick one to tell the player. It refuses
- * for the membership before it refuses for money, the same order `lib/sitDown`
- * refuses in and for the same reason: "you cannot afford it" told to somebody
- * whose Roll is fine is a lie they can act on.
+ * Is the Buy button live? Never: a thing everybody already has is not for sale.
  */
 export function cosmeticPurchasable(
-  item: Cosmetic,
-  owned: ReadonlySet<string>,
-  member: boolean,
+  _item: Cosmetic,
+  _owned: ReadonlySet<string>,
+  _member: boolean,
 ): boolean {
-  if (item.price <= 0 || owned.has(item.id)) return false
-  return !item.membersOnly || member
+  return false
 }
 
 // --- avatar rings -----------------------------------------------------------
@@ -143,7 +133,7 @@ export const AVATAR_RINGS: readonly AvatarRing[] = [
   {
     id: 'ring-gilt',
     name: 'Gilt',
-    blurb: 'Gold leaf, laid thin. Comes with the membership.',
+    blurb: 'Gold leaf, laid thin.',
     price: 0,
     membersOnly: true,
     ring: 'conic-gradient(from 210deg, #8A6A22, #E4C76B 25%, #F6EAB4 40%, #C8A33F 62%, #8A6A22)',
@@ -219,7 +209,7 @@ export const DEALER_BUTTONS: readonly DealerButton[] = [
   {
     id: 'button-engraved',
     name: 'Engraved',
-    blurb: 'Brass, with initials that are not yours. Comes with the membership.',
+    blurb: 'Brass, with initials that are not yours.',
     price: 0,
     membersOnly: true,
     face: 'linear-gradient(145deg, #C8A33F, #8A6A22 55%, #E4C76B)',
@@ -305,7 +295,7 @@ export const SOUND_PACKS: readonly SoundPack[] = [
   {
     id: 'sound-velvet',
     name: 'Velvet',
-    blurb: 'Deep, slow and unhurried. Comes with the membership.',
+    blurb: 'Deep, slow and unhurried.',
     price: 0,
     membersOnly: true,
     pitch: 0.72,

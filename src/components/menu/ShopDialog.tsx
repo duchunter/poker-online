@@ -12,13 +12,16 @@
 // - **Free stock.** A zero price is a real price here now, and a free row shows
 //   "Use", never a Buy button reading 0. Pearl giving something away is better
 //   than three new categories a free player can only look at.
-// - **The members' shelf**, at the bottom and clearly its own. Some of it comes
-//   with the membership and says "Included"; the rest the membership lets you
-//   *buy*, with chips you won, at prices above the open shelf. Nothing on any
-//   shelf in this room has ever been payable in cash and that has not changed.
+// - **The members' shelf** used to sit at the bottom, clearly its own.
+//
+// **Since 2026-12-02 every style item is open to everybody** — card backs,
+// decks, finishes, rings, buttons and sound packs, member and priced alike
+// (`cosmeticUnlocked` / `cardBackUnlocked`). Those rows only say "Use" now, and
+// the member items sit in their own categories with everything else. Souvenirs
+// are the one thing still bought: they are the story of a venue you won, not
+// style.
 
 import { useMemo, useState } from 'react'
-import Link from 'next/link'
 import { Lock, XIcon } from 'lucide-react'
 import {
   Dialog,
@@ -31,31 +34,18 @@ import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { accentFromSwatch } from '@/lib/avatar'
 import { CardBack } from '@/components/CardBack'
 import { useProfile } from '@/store/profile'
-import { useEntitlement } from '@/store/entitlement'
 import { characterById } from '@/config/cast'
 import { AwardChip } from '@/components/AwardChip'
-import { SHOP_BACKS, cardBackById } from '@/config/cardBacks'
+import { cardBackById } from '@/config/cardBacks'
 import { avatarRingById, dealerButtonById, soundPackById } from '@/config/cosmetics'
 import { venueById } from '@/config/venues'
-import {
-  DECK_FACES,
-  SHOP_ITEMS,
-  SOUVENIRS,
-  TABLE_FINISHES,
-  membershipForShopItem,
-  souvenirAward,
-  type ShopItem,
-} from '@/config/shop'
+import { SHOP_ITEMS, SOUVENIRS, souvenirAward, type ShopItem } from '@/config/shop'
 import { useMoney } from '@/lib/useMoney'
 import { sound } from '@/lib/sound'
 import { cn } from '@/lib/utils'
 
-/** The rows of one kind that belong on the open shelf. */
-const openShelf = (kind: ShopItem['kind']) =>
-  SHOP_ITEMS.filter((item) => item.kind === kind && !item.membersOnly)
-
-/** Everything the membership gates, in the order the categories are listed above. */
-const MEMBER_SHELF = SHOP_ITEMS.filter((item) => item.membersOnly)
+/** Every row of one kind, member items included. */
+const shelf = (kind: ShopItem['kind']) => SHOP_ITEMS.filter((item) => item.kind === kind)
 
 export function ShopDialog({
   open,
@@ -111,34 +101,23 @@ export function ShopDialog({
         </header>
 
         <div className="flex max-h-[55vh] min-h-0 flex-col gap-5 overflow-y-auto px-4 pt-4 pb-4">
-          <Section title="Card backs" items={SHOP_BACKS.map((d) => shopBackItem(d.id))} />
-          <Section title="The deck" items={DECK_FACES.filter((f) => !f.membersOnly)} />
-          <Section title="Table finishes" items={TABLE_FINISHES.filter((f) => !f.membersOnly)} />
-          <Section title="Your ring" items={openShelf('ring')} />
-          <Section title="Dealer buttons" items={openShelf('button')} />
-          <Section title="Sound" items={openShelf('sound')} />
+          <Section title="Card backs" items={shelf('back')} />
+          <Section title="The deck" items={shelf('face')} />
+          <Section title="Table finishes" items={shelf('finish')} />
+          <Section title="Your ring" items={shelf('ring')} />
+          <Section title="Dealer buttons" items={shelf('button')} />
+          <Section title="Sound" items={shelf('sound')} />
           <Section title="Souvenirs" items={[...SOUVENIRS]} />
-          <Section
-            title="The members' shelf"
-            note="Included with the membership, or bought with chips you won — never with money."
-            items={MEMBER_SHELF}
-          />
         </div>
       </DialogContent>
     </Dialog>
   )
 }
 
-// SHOP_BACKS are card-back designs; their shop rows come from config/shop.
-function shopBackItem(id: string): ShopItem {
-  return SHOP_ITEMS.find((i) => i.id === id)!
-}
-
-function Section({ title, note, items }: { title: string; note?: string; items: ShopItem[] }) {
+function Section({ title, items }: { title: string; items: ShopItem[] }) {
   return (
     <div>
       <p className="mb-2 text-xs uppercase tracking-[0.15em] text-muted-foreground">{title}</p>
-      {note && <p className="-mt-1 mb-2 text-xs text-muted-foreground/80">{note}</p>}
       <div className="flex flex-col gap-2">
         {items.map((item) => (
           <ItemRow key={item.id} item={item} />
@@ -151,26 +130,16 @@ function Section({ title, note, items }: { title: string; note?: string; items: 
 function ItemRow({ item }: { item: ShopItem }) {
   const money = useMoney()
   const profile = useProfile()
-  const member = useEntitlement()
   const [justBought, setJustBought] = useState(false)
 
-  // **Free things are not bought, and a free thing is never in `owned`.** The
-  // shop used to treat "can I use this" and "have I paid for this" as the same
-  // question, which is exactly right while every row has a price and wrong the
-  // moment one does not — a free row rendered a Buy button reading 0 (Will,
-  // 2026-09-21).
-  const free = item.price === 0 && !item.membersOnly
-  const included = item.price === 0 && item.membersOnly === true
-  const owned = profile.owned.includes(item.id)
-  const usable = free || owned || (included && member)
+  // **Every style row is usable by everybody** (2026-12-02): no membership, no
+  // chips, no win. Only a souvenir is still bought — and a bought one is never
+  // taken back.
+  const usable = item.kind !== 'souvenir' || profile.owned.includes(item.id)
 
   const winNeeded = item.requiresVenueWin
   const hasWin = !winNeeded || (profile.venueRecords[winNeeded]?.won ?? 0) > 0
   const affordable = profile.roll >= item.price
-  // The membership is the first refusal, before the win and before the money:
-  // a price shown to somebody who cannot buy at any price is a number they
-  // would act on. Same order `lib/sitDown` refuses in.
-  const needsMembership = Boolean(item.membersOnly) && !member
 
   const inUse =
     (item.kind === 'face' && profile.deckFace === item.id) ||
@@ -228,16 +197,6 @@ function ItemRow({ item }: { item: ShopItem }) {
               {inUse ? 'In use' : 'Use'}
             </button>
           )
-        ) : needsMembership ? (
-          // The one lock in the shop that chips cannot open, so the tap goes to
-          // the page that says what the members' shelf is, and names this item.
-          <Link
-            href={membershipForShopItem(item.id)}
-            className="flex items-center gap-1 whitespace-nowrap text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-          >
-            <Lock className="size-3" />
-            {item.price > 0 ? `Members · ${money(item.price)}` : 'With the membership'}
-          </Link>
         ) : !hasWin ? (
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
             <Lock className="size-3" />

@@ -322,53 +322,29 @@ export function cardBackById(id: string): CardBackDesign {
 }
 
 /**
- * Is this design usable? Free designs always; earned ones once the venue is
- * won; priced ones once bought (a hybrid's venue win only gates the *purchase*);
- * member ones while the membership is live.
- *
- * `member` is last and defaults to false so that the answer for every design
- * that predates the membership is unchanged by the argument existing. A design
- * with no `unlock` is still free to everybody, which is the direction that
- * matters: the default must never be "paid".
- *
- * **An included member back locks again when a membership lapses**, and that is
- * correct rather than harsh — it is a cosmetic, the profile keeps the id, and
- * picking it up again is re-subscribing. What it must never do is take a
- * *bought* back away, which is why `price` is asked about before `membersOnly`
- * below and not after: a member-shelf design was paid for in chips that cannot
- * be bought with money, and chips do not expire.
+ * Is this design usable? **Always — every card back is open to everybody
+ * (2026-12-02)**: earned, priced and member designs alike. `unlock` stays on
+ * each design as a record of where it used to sit, and `unlock.membersOnly`
+ * still decides which backs wear the foil (`isMemberBack`), but it gates
+ * nothing. The parameters are kept so every caller keeps one shape to ask.
  */
 export function cardBackUnlocked(
-  design: CardBackDesign,
-  wonVenues: ReadonlySet<string>,
-  owned: ReadonlySet<string>,
-  member = false,
+  _design: CardBackDesign,
+  _wonVenues: ReadonlySet<string>,
+  _owned: ReadonlySet<string>,
+  _member = false,
 ): boolean {
-  if (!design.unlock) return true
-  if (design.unlock.price !== undefined) return owned.has(design.id)
-  if (design.unlock.membersOnly) return member
-  return design.unlock.venueWin !== undefined && wonVenues.has(design.unlock.venueWin)
+  return true
 }
 
-/**
- * Is the Buy button live on this design?
- *
- * The mirror of `cosmeticPurchasable` in config/cosmetics, kept here because a
- * card back's gate has a third door the other categories do not: Gold Leaf
- * needs a Riverboat win as well as the chips. The refusals are ordered the way
- * a person would say them — you are not a member, then you have not won it,
- * then you cannot afford it — so the first true thing is the one shown.
- */
+/** Is the Buy button live on this design? Never: everybody already has it. */
 export function cardBackPurchasable(
-  design: CardBackDesign,
-  wonVenues: ReadonlySet<string>,
-  owned: ReadonlySet<string>,
-  member = false,
+  _design: CardBackDesign,
+  _wonVenues: ReadonlySet<string>,
+  _owned: ReadonlySet<string>,
+  _member = false,
 ): boolean {
-  const unlock = design.unlock
-  if (!unlock?.price || owned.has(design.id)) return false
-  if (unlock.membersOnly && !member) return false
-  return !unlock.venueWin || wonVenues.has(unlock.venueWin)
+  return false
 }
 
 /** Does this design wear the members' foil? True for both member shelves. */

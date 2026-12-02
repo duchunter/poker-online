@@ -167,8 +167,8 @@ export function StyleDialog({
                       if (unlocked) profile.setCardBack(design.id)
                       else showHint(backHint(design))
                     }}
-                    aria-label={backHint(design)}
-                    title={backHint(design)}
+                    aria-label={unlocked ? design.name : backHint(design)}
+                    title={unlocked ? design.name : backHint(design)}
                     whileTap={{ scale: 0.92 }}
                     className={cn(
                       'relative shrink-0 rounded-lg p-0.5 ring-2 transition',
@@ -396,7 +396,7 @@ export function StyleDialog({
 
         {/* the quiet unlock hint — reserved height, no layout jump */}
         <p className="min-h-4 border-t border-foreground/10 pt-3 text-center text-xs text-muted-foreground">
-          {hint ?? 'Locked things tell you where to find them.'}
+          {hint ?? 'Everything here is yours to wear.'}
         </p>
       </DialogContent>
     </Dialog>

@@ -7,7 +7,6 @@
 import type { AwardDef } from '@/lib/awards'
 import { AVATAR_RINGS, DEALER_BUTTONS, SOUND_PACKS, type Cosmetic } from './cosmetics'
 import { MEMBER_BACKS, MEMBER_SHOP_BACKS, SHOP_BACKS, type CardBackDesign } from './cardBacks'
-import { membershipFor } from './membership'
 import { KITCHEN_TABLE, SIDE_TABLES, VENUES } from './venues'
 
 export type ShopItemKind = 'back' | 'face' | 'finish' | 'souvenir' | 'ring' | 'button' | 'sound'
@@ -29,9 +28,8 @@ export interface ShopItem {
   /** Winning this venue unlocks the right to buy (souvenirs, hybrid backs). */
   requiresVenueWin?: string
   /**
-   * The member shelf. With a `price`, the membership opens the right to buy and
-   * chips still buy it; without one, it simply comes with the membership. See
-   * the table on `Cosmetic` in config/cosmetics.ts — that is the whole economy.
+   * Where the item used to sit: the members' shelf. **It gates nothing since
+   * 2026-12-02** — every style item is open to everybody (`cosmeticUnlocked`).
    */
   membersOnly?: boolean
   /** Display accent (finishes, souvenirs). */
@@ -73,7 +71,7 @@ export const DECK_FACES: readonly ShopItem[] = [
     id: 'face-minimal',
     kind: 'face',
     name: 'Minimal Deck',
-    blurb: 'Light type, small suit, nothing shouting. Comes with the membership.',
+    blurb: 'Light type, small suit, nothing shouting.',
     price: 0,
     membersOnly: true,
   },
@@ -140,7 +138,7 @@ export const TABLE_FINISHES: readonly TableFinish[] = [
     id: 'finish-smoke',
     kind: 'finish',
     name: 'Smoke',
-    blurb: 'Grey with something violet in it. Comes with the membership.',
+    blurb: 'Grey with something violet in it.',
     price: 0,
     membersOnly: true,
     swatch: '#5A5566',
@@ -245,10 +243,8 @@ export function souvenirAward(item: ShopItem): AwardDef {
 // --- shop backs (from the card-back set) --------------------------------------------
 
 const BACK_BLURBS: Record<string, string> = {
-  // The four that come with the membership. They are not *sold*, but they are
-  // listed: every other category shows its included item on the members' shelf
-  // reading "With the membership", and four card backs missing from that shelf
-  // made the membership look smaller than it is (Will, 2026-09-22).
+  // The four that used to come with the membership (open to everybody since
+  // 2026-12-02), then the member-shelf ones.
   'back-lockin': 'The door is shut and nobody is going home.',
   'back-backroom': 'Quieter than the room you came from.',
   'back-rematch': 'One more, then bed. Allegedly.',
@@ -302,9 +298,6 @@ const cosmeticItem =
 
 export const SHOP_ITEMS: readonly ShopItem[] = [
   ...SHOP_BACKS.map(backItem),
-  // Included first, then the ones with a price: the members' shelf reads
-  // "here is what comes with it" before "here is what it lets you buy", which
-  // is the order somebody weighing the membership wants them in.
   ...MEMBER_BACKS.map(backItem),
   ...MEMBER_SHOP_BACKS.map(backItem),
   ...DECK_FACES,
@@ -314,53 +307,3 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   ...SOUND_PACKS.map(cosmeticItem('sound')),
   ...SOUVENIRS,
 ]
-
-// --- the locked tap ------------------------------------------------------------
-//
-// "The members' shelf" on `/membership` covers sixteen things in six kinds, so
-// a tap on one padlocked row names which, the same as a drill or a lesson
-// (`membershipFor` in config/membership.ts), and says which of the two deals it
-// is: it comes with the membership, or the membership lets you buy it with
-// chips.
-
-const SHOP_NOUNS: Record<ShopItemKind, string | null> = {
-  back: 'card back',
-  // "Minimal Deck" says what it is already.
-  face: null,
-  finish: 'table finish',
-  souvenir: null,
-  ring: 'ring',
-  button: 'dealer button',
-  sound: 'sound pack',
-}
-
-export function membershipForShopItem(id: string): string {
-  return `${membershipFor('cosmetics')}&item=${encodeURIComponent(id)}`
-}
-
-/**
- * The members' shelf item a `/membership?for=cosmetics&item=<id>` names, or
- * null for anything else: an item anybody can buy, another feature, or a typed
- * URL.
- */
-export function tappedShopItem(search: string): ShopItem | null {
-  const params = new URLSearchParams(search)
-  if (params.get('for') !== 'cosmetics') return null
-  const item = SHOP_ITEMS.find((entry) => entry.id === params.get('item'))
-  return item?.membersOnly ? item : null
-}
-
-/**
- * What the page says about a tapped item, after its name. Some blurbs end
- * "Comes with the membership." for the shop's own row; here that would be said
- * twice, so the deal is said once, at the end.
- */
-export function tappedShopLine(item: ShopItem, money: (chips: number) => string): string {
-  const noun = SHOP_NOUNS[item.kind]
-  const blurb = item.blurb.replace(/\s*Comes with the membership\.$/, '')
-  const deal =
-    item.price > 0
-      ? `The membership lets you buy it for ${money(item.price)} chips you won, and it stays yours, membership or not.`
-      : 'It comes with the membership.'
-  return `${noun ? `, a ${noun}` : ''}. ${blurb} ${deal}`
-}
