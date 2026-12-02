@@ -170,7 +170,7 @@ Timings live in `room.ts`:
 
 | What | Time |
 |---|---|
-| Your turn | 30 s |
+| Your turn | 30 s (the host picks 15, 30 or 60) |
 | Away (disconnected, or timed out twice in a row) | 8 s |
 | Coming back mid-turn | the turn's own deadline, counted from when it began, never a fresh clock |
 | A bot thinks | 0.6–1.9 s, longer facing a bet and on later streets; 0.45 s once no person is in the hand |
@@ -179,6 +179,12 @@ Timings live in `room.ts`:
 | A finished room is cleared | 30 min |
 | An unstarted room is cleared | 2 h |
 | People watching one room | 20 at most |
+
+**Showing the clock.** Your whole turn has the ring in the corner of your panel (`TurnClock`).
+Over its last 10 seconds (the last 5 of a 15-second clock, and all of an away seat's 8)
+`TurnCountdown` adds a number and a draining bar just above the buttons, drawn over the gap so
+nothing moves; the last 5 are red with a soft `tick` each second, and the tab's title counts
+down too. Slow games keep their hours in words in the app bar instead.
 
 ## Camera and microphone
 

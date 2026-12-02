@@ -121,7 +121,7 @@ Subtle, physical, purposeful:
 Clean, minimal SFX **synthesised with the Web Audio API** (no asset files) — tactile
 blips in keeping with the anti-casino aesthetic, not casino jingles.
 - `sound.play(cue)` where cue ∈ `deal, check, call, bet, raise, fold, allin, win, lose,
-  tap, turn`. Debounced; respects a global mute (`sound.setMuted`).
+  tap, turn, draw, tick`. Debounced; respects a global mute (`sound.setMuted`).
 - The interface is intentionally generic so real samples (via the already-installed
   `howler`) can be swapped in later without touching callers.
 

@@ -27,6 +27,7 @@ type Buzz =
   | 'win'
   | 'lose'
   | 'turn'
+  | 'tick'
   | 'finish'
   | 'bust'
 
@@ -114,6 +115,7 @@ const PLAY: Record<Buzz, () => Promise<void>> = {
   win: () => Haptics.notificationAsync(Notify.Success),
   lose: sequence(impact(Impact.Medium), 90, impact(Impact.Soft)),
   turn: impact(Impact.Rigid),
+  tick: () => Haptics.selectionAsync(),
   finish: sequence(() => Haptics.notificationAsync(Notify.Success), 120, impact(Impact.Light)),
   bust: impact(Impact.Medium),
 }

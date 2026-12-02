@@ -51,6 +51,7 @@ import { PreActions } from './PreActions'
 import { RailButton } from './Rail'
 import { RoomRulesDialog } from './RoomSettings'
 import { TurnClock } from './TurnClock'
+import { TurnCountdown } from './TurnCountdown'
 import { useCatchUp } from './useCatchUp'
 import { inQuiet } from '@/lib/multiplayer/slow'
 import { timeLeft } from '@/lib/multiplayer/slowCard'
@@ -455,6 +456,17 @@ export function RoomTable({
                 : 'mx-auto max-w-xl px-6 pt-4 pb-7',
             )}
           >
+            {/* The last seconds of a live turn, over the gap above the buttons. */}
+            {myTurn && !slow && !pending && view.dueAt !== null && view.dueKind === 'turn' && (
+              <TurnCountdown
+                dueAt={view.dueAt - clockOffset}
+                totalMs={turnMs}
+                className={cn(
+                  'absolute top-0 z-30 -translate-y-1/2',
+                  isMobile ? 'inset-x-3' : 'inset-x-6',
+                )}
+              />
+            )}
             {catching ? (
               // What you missed, playing: the way back to the live table.
               <div className="flex h-[56px] items-center justify-between gap-3 rounded-2xl bg-foreground/[0.04] px-4 ring-1 ring-foreground/10">

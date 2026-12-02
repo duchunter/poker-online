@@ -75,6 +75,8 @@ export const PATTERNS: Record<Buzz, number | number[]> = {
   lose: [18, 50, 8],
   /** A new street. One crisp tap. */
   turn: 10,
+  /** Your turn's clock, each of its last seconds. The smallest there is. */
+  tick: 4,
   /** Tournament won. A short cadence, and the only celebratory one. */
   finish: [10, 50, 10, 50, 24],
   /** Out. One soft thud, not a buzzer. Losing does not get a fanfare. */
