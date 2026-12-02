@@ -2,7 +2,7 @@
 // offline). We persist a small spec (seed + a couple of options), never an image.
 
 import { createAvatar } from '@dicebear/core'
-import { notionists } from '@dicebear/collection'
+import * as notionists from '@dicebear/notionists'
 
 export interface AvatarSpec {
   seed: string

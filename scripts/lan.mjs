@@ -46,7 +46,9 @@ if (!(which in commands)) {
 }
 
 const others = found.filter((a) => a !== ip)
-console.log(`\n  LAN address ${ip}${others.length ? ` (others: ${others.join(', ')}; LAN_IP=… to pick)` : ''}`)
+console.log(
+  `\n  LAN address ${ip}${others.length ? ` (others: ${others.join(', ')}; LAN_IP=… to pick)` : ''}`,
+)
 if (which === 'web') console.log(`  Players open http://${ip}:${WEB}\n`)
 
 const child = spawn('pnpm', commands[which], {

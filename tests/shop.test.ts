@@ -2,8 +2,6 @@ import test from 'ava'
 import { SHOP_ITEMS, SOUVENIRS, TABLE_FINISHES, tableFinishById } from '@/config/shop'
 import {
   ALL_COSMETICS,
-  AVATAR_RINGS,
-  DEALER_BUTTONS,
   SOUND_PACKS,
   avatarRingById,
   cosmeticPurchasable,
@@ -13,14 +11,13 @@ import {
 } from '@/config/cosmetics'
 import {
   ALL_CARD_BACKS,
-  CARD_BACKS,
   EARNED_BACKS,
   MEMBER_BACKS,
   MEMBER_SHOP_BACKS,
-  SHOP_BACKS,
   cardBackPurchasable,
   cardBackUnlocked,
   cardBackById,
+  isMemberBack,
 } from '@/config/cardBacks'
 import { KITCHEN_TABLE, SIDE_TABLES, VENUES, venueById } from '@/config/venues'
 
@@ -33,120 +30,20 @@ test('shop item ids are unique and no price is negative', (t) => {
   }
 })
 
-// This used to read `price > 0`, and loosening it is the kind of edit that
-// quietly removes a guarantee, so here is the replacement guarantee: a zero
-// price means free *or* included, never "we forgot to price it". Every free
-// row is one of a short list somebody decided to give away, and a new item
-// arriving at 0 by accident fails here rather than shipping as a freebie.
-test('the only free things are the ones we meant to give away', (t) => {
-  const free = SHOP_ITEMS.filter((i) => i.price === 0 && !i.membersOnly).map((i) => i.id)
-  t.deepEqual(free.sort(), [
-    'button-house',
-    'face-bigindex',
-    'finish-baize',
-    'ring-hairline',
-    'sound-house',
-    'sound-hush',
-  ])
-  // And each of them is free to somebody who owns nothing and pays nothing.
+test('every style in the shop is usable without a purchase', (t) => {
   const none = new Set<string>()
-  for (const id of free) {
-    const item = SHOP_ITEMS.find((i) => i.id === id)!
-    t.true(cosmeticUnlocked(item, none, false), `${id} is on the free list but is not free`)
+  for (const item of SHOP_ITEMS.filter((item) => item.kind !== 'souvenir')) {
+    for (const member of [false, true]) {
+      t.true(cosmeticUnlocked(item, none, member), item.id)
+      t.false(cosmeticPurchasable(item, none, member), item.id)
+    }
   }
 })
 
-// The four states a cosmetic can be in (the table on `Cosmetic` in
-// config/cosmetics.ts). Not arithmetic — this *is* the economy, and every one
-// of the four rows is a promise made somewhere in the docs.
-test('the four states of a cosmetic behave the way the table says', (t) => {
-  const none = new Set<string>()
-  const free = { id: 'x', name: 'x', blurb: '', price: 0 }
-  const priced = { id: 'x', name: 'x', blurb: '', price: 100 }
-  const included = { id: 'x', name: 'x', blurb: '', price: 0, membersOnly: true }
-  const memberShelf = { id: 'x', name: 'x', blurb: '', price: 100, membersOnly: true }
-
-  // Free: everybody, always, member or not.
-  t.true(cosmeticUnlocked(free, none, false))
-  t.false(cosmeticPurchasable(free, none, false), 'a free thing was put up for sale')
-
-  // Chip Shop stock: owning it is the whole gate, and a membership is not one.
-  t.false(cosmeticUnlocked(priced, none, true), 'a membership bought a chip item')
-  t.true(cosmeticUnlocked(priced, new Set(['x']), false))
-  t.true(cosmeticPurchasable(priced, none, false))
-  t.false(cosmeticPurchasable(priced, new Set(['x']), false), 'sold twice')
-
-  // Included: while the membership is live, and never for sale at any price.
-  t.false(cosmeticUnlocked(included, none, false))
-  t.true(cosmeticUnlocked(included, none, true))
-  t.false(cosmeticPurchasable(included, none, true), 'an included thing has a Buy button')
-  t.false(
-    cosmeticUnlocked(included, new Set(['x']), false),
-    'an included thing unlocked from `owned`, which is client-written',
-  )
-
-  // The member shelf: the membership opens the right to buy, chips buy it —
-  // and **bought is bought**, which is the row that needed the ruling. A
-  // lapsed member keeps what they spent chips on.
-  t.false(
-    cosmeticPurchasable(memberShelf, none, false),
-    'a stranger could buy off the member shelf',
-  )
-  t.true(cosmeticPurchasable(memberShelf, none, true))
-  t.false(cosmeticUnlocked(memberShelf, none, true), 'a member got it without paying the chips')
-  t.true(
-    cosmeticUnlocked(memberShelf, new Set(['x']), false),
-    'a cancelled membership took back something bought with chips',
-  )
-})
-
-// Rule 3, in its rewritten form (docs/shop.md). The half that did not change is
-// the half worth pinning: nothing in this room is payable in money. A member
-// item with a price is buyable *with chips* by a member, which is a different
-// sentence, and the test above is what holds it.
-test('every member cosmetic is either included or priced in chips, never sold for money', (t) => {
-  const member = ALL_COSMETICS.filter((c) => c.membersOnly)
-  t.true(member.length >= 6, 'the member shelf is suspiciously empty')
-  for (const item of member) {
-    t.true(item.price >= 0, `${item.id} has a negative price`)
-    t.truthy(item.blurb, `${item.id} has nothing to say`)
-  }
-  // Every category reaches both sides of the wall: something free and
-  // something behind it. A category that is entirely paid is a category a free
-  // player watches from outside, which is not what any of these were for.
-  for (const group of [AVATAR_RINGS, DEALER_BUTTONS, SOUND_PACKS]) {
-    t.true(
-      group.some((c) => c.price === 0 && !c.membersOnly),
-      `${group[0].id.split('-')[0]} has nothing free in it`,
-    )
-    t.true(
-      group.some((c) => c.membersOnly),
-      `${group[0].id.split('-')[0]} has nothing for members`,
-    )
-  }
-})
-
-// The four included member card backs shipped with no shop row at all: every
-// other category listed its included item on the members' shelf and the backs
-// did not, which made the membership look smaller than it is (Will,
-// 2026-09-22). The bug was silent — nothing was broken, something was just
-// absent — so it needs a test rather than care.
-test('every member cosmetic has a row on the shelf', (t) => {
-  const listed = new Set(SHOP_ITEMS.map((i) => i.id))
-  const gated = [
-    ...MEMBER_BACKS.map((d) => d.id),
-    ...MEMBER_SHOP_BACKS.map((d) => d.id),
-    ...ALL_COSMETICS.filter((c) => c.membersOnly).map((c) => c.id),
-  ]
-  for (const id of gated) {
-    t.true(listed.has(id), `${id} is behind the membership and is on no shelf anywhere`)
-  }
-  // And the shelf says which it is, for every row on it: an included row has
-  // no price and a member-shelf row has one. A third shape would render as a
-  // Buy button reading 0, which is the bug the open shelf already had once.
-  for (const item of SHOP_ITEMS.filter((i) => i.membersOnly)) {
-    t.true(item.price === 0 || item.price > 0, `${item.id} has an unreadable price`)
-    t.truthy(item.blurb, `${item.id} is on the members' shelf with nothing to say`)
+test('the shop lists every ring, button, sound pack and former member back', (t) => {
+  const listed = new Set(SHOP_ITEMS.map((item) => item.id))
+  for (const item of [...ALL_COSMETICS, ...MEMBER_BACKS, ...MEMBER_SHOP_BACKS]) {
+    t.true(listed.has(item.id), item.id)
   }
 })
 
@@ -213,101 +110,29 @@ test('every table has a souvenir requiring its win — ladder, side tables and t
   t.is(free[0].id, 'souvenir-goldenpip')
 })
 
-test('card backs: the free set stays free, earned and shop backs gate correctly', (t) => {
+test('every card back is usable with an empty profile and cannot be bought', (t) => {
+  const none = new Set<string>()
+  for (const design of ALL_CARD_BACKS) {
+    for (const member of [false, true]) {
+      t.true(cardBackUnlocked(design, none, none, member), design.id)
+      t.false(cardBackPurchasable(design, none, none, member), design.id)
+    }
+  }
+})
+
+test('only backs from the former member shelves wear the foil', (t) => {
+  t.deepEqual(
+    ALL_CARD_BACKS.filter(isMemberBack)
+      .map((design) => design.id)
+      .sort(),
+    [...MEMBER_BACKS, ...MEMBER_SHOP_BACKS].map((design) => design.id).sort(),
+  )
+})
+
+test('card back ids are unique and each earned design names a real venue', (t) => {
   t.is(new Set(ALL_CARD_BACKS.map((d) => d.id)).size, ALL_CARD_BACKS.length)
-  const none = new Set<string>()
-  for (const design of CARD_BACKS) t.true(cardBackUnlocked(design, none, none))
-  // Earned: locked until the venue is won.
-  const garageBack = EARNED_BACKS.find((d) => d.unlock?.venueWin === 'garage')!
-  t.false(cardBackUnlocked(garageBack, none, none))
-  t.true(cardBackUnlocked(garageBack, new Set(['garage']), none))
-  // Bought: locked until owned — a venue win alone isn't enough for a hybrid.
-  const goldleaf = SHOP_BACKS.find((d) => d.id === 'back-goldleaf')!
-  t.false(cardBackUnlocked(goldleaf, new Set(['riverboat']), none))
-  t.true(cardBackUnlocked(goldleaf, none, new Set(['back-goldleaf'])))
-  // Every earned back exists for a real ladder venue.
   t.is(EARNED_BACKS.length, VENUES.length)
-  for (const d of EARNED_BACKS) t.truthy(venueById(d.unlock!.venueWin!))
-})
-
-// The membership's cosmetics, and the rules that keep the two economies apart.
-// None of it is arithmetic: all of it is the shape of the thing.
-test('member backs come with the membership and are never for sale', (t) => {
-  const none = new Set<string>()
-  t.true(MEMBER_BACKS.length > 0)
-  for (const design of MEMBER_BACKS) {
-    t.true(design.unlock?.membersOnly, `${design.id} is in the member set without saying so`)
-    // These are the *included* ones, so a price on one is a category error: it
-    // would belong in MEMBER_SHOP_BACKS, where a lapse does not take it back.
-    // Keeping the two lists apart is what makes that difference readable
-    // without running the predicate in your head.
-    t.is(design.unlock?.price, undefined, `${design.id} has a chip price and is in the wrong list`)
-    t.false(cardBackUnlocked(design, none, none, false), `${design.id} was free to a stranger`)
-    t.true(cardBackUnlocked(design, none, none, true), `${design.id} was refused to a member`)
-    // Owning the id is not the unlock, or a lapsed membership would leave the
-    // back behind and `owned` would quietly become a second entitlement store.
-    t.false(
-      cardBackUnlocked(design, none, new Set([design.id]), false),
-      `${design.id} unlocked from the owned list, which is client-written`,
-    )
-  }
-})
-
-// The member shelf (docs/shop.md rule 3, rewritten 2026-09-21). The membership
-// opens the right to buy; chips you won still buy it; **bought is bought**.
-test('the member shelf is opened by the membership and paid for in chips', (t) => {
-  const none = new Set<string>()
-  t.true(MEMBER_SHOP_BACKS.length > 0)
-  for (const design of MEMBER_SHOP_BACKS) {
-    t.true(design.unlock?.membersOnly, `${design.id} is on the member shelf without saying so`)
-    t.true((design.unlock?.price ?? 0) > 0, `${design.id} is on the member shelf with no price`)
-
-    // A membership alone is not the unlock — it is the right to buy.
-    t.false(cardBackUnlocked(design, none, none, true), `${design.id} was handed to a member free`)
-    t.false(cardBackPurchasable(design, none, none, false), `${design.id} was sold to a stranger`)
-    t.true(cardBackPurchasable(design, none, none, true))
-
-    // And the whole point of the shelf: cancelling does not repossess it.
-    t.true(
-      cardBackUnlocked(design, none, new Set([design.id]), false),
-      `${design.id} was taken back from somebody who paid chips for it`,
-    )
-    t.false(cardBackPurchasable(design, none, new Set([design.id]), true), 'sold twice')
-  }
-})
-
-// The one direction the flag must never travel. A design that has ever been
-// buyable with chips by anybody must stay buyable with chips: moving an open
-// shelf item behind the membership is the thing rule 1 exists to stop, and it
-// would be a two-character edit in the config.
-test('nothing on the open shelf has been moved behind the membership', (t) => {
-  for (const design of SHOP_BACKS) {
-    t.falsy(
-      design.unlock?.membersOnly,
-      `${design.id} is Chip Shop stock and now needs a membership`,
-    )
-  }
-  const openIds = new Set(SHOP_BACKS.map((d) => d.id))
-  for (const design of MEMBER_SHOP_BACKS) {
-    t.false(openIds.has(design.id), `${design.id} is on both shelves`)
-  }
-})
-
-// The membership must not change what a free player already had. This is the
-// mechanical half of "anything shipped free is free forever" for cosmetics.
-test('the membership did not take a card back away from anybody', (t) => {
-  const none = new Set<string>()
-  for (const design of CARD_BACKS) {
-    t.true(cardBackUnlocked(design, none, none, false), `${design.id} stopped being free`)
-  }
-  for (const design of EARNED_BACKS) {
-    t.falsy(design.unlock?.membersOnly, `${design.id} is earned and has been made paid`)
-    t.true(cardBackUnlocked(design, new Set([design.unlock!.venueWin!]), none, false))
-  }
-  for (const design of SHOP_BACKS) {
-    t.falsy(design.unlock?.membersOnly, `${design.id} is bought with chips and now needs money`)
-    t.true(cardBackUnlocked(design, none, new Set([design.id]), false))
-  }
+  for (const design of EARNED_BACKS) t.truthy(venueById(design.unlock!.venueWin!))
 })
 
 test('unknown card back ids still fall back to the default', (t) => {

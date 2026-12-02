@@ -287,7 +287,7 @@ function clipHalf(poly: Pt[], m: Pt, n: Pt, sign: 1 | -1): Pt[] {
     const sp = side(p)
     const sq = side(q)
     if (sp >= 0) out.push(p)
-    if ((sp >= 0) !== (sq >= 0)) {
+    if (sp >= 0 !== sq >= 0) {
       const t = sp / (sp - sq)
       out.push({ x: p.x + t * (q.x - p.x), y: p.y + t * (q.y - p.y) })
     }
