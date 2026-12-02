@@ -48,6 +48,7 @@ import {
 } from './live'
 import { PlayerSheet } from './PlayerSheet'
 import { PreActions } from './PreActions'
+import { RailButton } from './Rail'
 import { RoomRulesDialog } from './RoomSettings'
 import { TurnClock } from './TurnClock'
 import { useCatchUp } from './useCatchUp'
@@ -100,7 +101,15 @@ export function RoomTable({
   const [leaveOpen, setLeaveOpen] = useState(false)
   const [rulesOpen, setRulesOpen] = useState(false)
   const now = useMinuteClock(slow)
-  const [watching, setWatching] = useState(false)
+  // Knocked out and chose to stay. Remembered for this game in this tab, so a
+  // reload or a reconnect doesn't ask again.
+  const outKey = `pip.watchingOut:${view.code}:${view.startedAt ?? 0}`
+  const [watching, setWatching] = useState(() => readFlag(outKey))
+  const keepWatching = () => {
+    sound.play('tap')
+    writeFlag(outKey)
+    setWatching(true)
+  }
   const [marked, setMarked] = useState<number[]>([])
   /**
    * The cards you have face up, and in which hand. Yours are dealt face down;
@@ -123,6 +132,8 @@ export function RoomTable({
   const accent = venue?.accent ?? '#7C8CF0'
   const meta = new Map(view.players.map((p) => [p.id, p]))
   const me = view.you ? meta.get(view.you) : undefined
+  /** On the rail: in the room with no seat at all (not a player who is out). */
+  const spectating = view.you === null
   const hero = hand.players.find((p) => p.id === view.you)
   const turned = catching
     ? (hero?.hole.map((_, i) => i) ?? [])
@@ -158,7 +169,14 @@ export function RoomTable({
 
   const finished = view.phase === 'finished'
   const out = me?.place !== null && me?.place !== undefined
-  const showEnd = (finished || out) && !watching && !catching
+  // The end of the game is the end card, whether you were watching or not:
+  // there is nothing left to watch.
+  const showEnd = finished && !catching
+  // Knocked out with the game still on: nobody is sent away. The hand that did
+  // it plays out first (you are still in it, settled, until the next deal),
+  // then a popup asks whether to stay and watch or leave the table.
+  const seeingBust = settled && hero !== undefined
+  const askOut = out && !finished && !watching && !catching && !seeingBust
   // Who is talking and who is on camera, drawn in the seat. A seat with
   // neither keeps the table's own avatar (FeltSeat draws it when `face` is
   // undefined), so the room looks like the ladder until somebody turns
@@ -218,8 +236,9 @@ export function RoomTable({
           onSelect={() => {
             sound.play('tap')
             // A person opens their sheet (camera, mute, report, block, and
-            // remove for the host). The cast and AI seats have nothing to open.
-            if (!seat.bot) setMenu(p.id)
+            // remove for the host). The cast and AI seats have nothing to open,
+            // and somebody watching has no seat to act from.
+            if (!seat.bot && !spectating) setMenu(p.id)
           }}
           held={view.held[p.id]}
           // A stranger filling a quick-match seat is a computer, and says so.
@@ -283,7 +302,7 @@ export function RoomTable({
             // Everybody at a table is signed in, and a phone's bar needs the room.
             account={false}
             backLabel={slow ? 'Back' : 'Leave'}
-            onBack={() => (slow || finished || out ? onLeave() : setLeaveOpen(true))}
+            onBack={() => (slow || finished || out || spectating ? onLeave() : setLeaveOpen(true))}
             title={
               <>
                 {view.kind !== 'quick' ? (
@@ -324,6 +343,7 @@ export function RoomTable({
                 {/* On a phone, camera and mic live in the corners of your own
                     panel, by your thumb; help moves up here into their room. */}
                 {live && !isMobile && <MediaControls bar />}
+                <RailButton view={view} />
                 {slow && (
                   <AppBarAction
                     label="Table rules"
@@ -342,7 +362,8 @@ export function RoomTable({
 
           {connection === 'reconnecting' && (
             <div className="relative z-30 mx-auto mt-1 flex items-center gap-2 rounded-full bg-table-shade/85 px-3 py-1 text-2xs text-muted-foreground">
-              <WifiOff className="size-3" /> Reconnecting. Your seat is kept.
+              <WifiOff className="size-3" />{' '}
+              {spectating ? 'Reconnecting.' : 'Reconnecting. Your seat is kept.'}
             </div>
           )}
 
@@ -469,7 +490,11 @@ export function RoomTable({
             ) : (
               <div className="flex w-full items-center justify-between gap-3 rounded-2xl border border-foreground/10 bg-foreground/[0.03] px-4 py-3">
                 <span className="text-sm text-muted-foreground">
-                  {me?.place ? `You finished ${ordinal(me.place)}. Watching it out.` : 'Watching.'}
+                  {me?.place
+                    ? `You finished ${ordinal(me.place)}. Watching it out.`
+                    : spectating
+                      ? 'Watching from the rail.'
+                      : 'Watching.'}
                 </span>
                 <button
                   onClick={onLeave}
@@ -482,7 +507,7 @@ export function RoomTable({
           </div>
 
           <AnimatePresence>
-            {result && !showEnd && (
+            {result && !showEnd && !askOut && (
               <motion.div
                 key={`r-${handIndex}`}
                 initial={{ opacity: 0, y: 20 }}
@@ -509,10 +534,47 @@ export function RoomTable({
                 }
                 leaveLabel={slow ? 'Done' : 'Back to multiplayer'}
                 onLeave={onLeave}
-                onWatch={finished ? undefined : () => setWatching(true)}
               />
             )}
           </AnimatePresence>
+
+          <Dialog
+            open={askOut}
+            // Closing it any other way keeps you at the table, which is what
+            // somebody dismissing a popup most likely means.
+            onOpenChange={(open) => {
+              if (!open) keepWatching()
+            }}
+          >
+            <DialogContent className="sm:max-w-sm">
+              <DialogHeader>
+                <DialogTitle>Knocked out</DialogTitle>
+              </DialogHeader>
+              <p className="text-sm text-muted-foreground">
+                {me?.place ? `You finished ${ordinal(me.place)}. ` : ''}Stay at the table and watch
+                the rest of the game, or leave now.
+              </p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.play('tap')
+                    onLeave()
+                  }}
+                  className="flex-1 rounded-2xl bg-foreground/[0.08] py-3 font-semibold transition hover:bg-foreground/[0.14]"
+                >
+                  Leave the table
+                </button>
+                <button
+                  type="button"
+                  onClick={keepWatching}
+                  className="flex-1 rounded-2xl bg-primary py-3 font-semibold text-primary-foreground transition hover:bg-primary/90"
+                >
+                  Keep watching
+                </button>
+              </div>
+            </DialogContent>
+          </Dialog>
 
           <AnimatePresence>
             {big && bigVideo && (
@@ -624,14 +686,12 @@ function EndCard({
   prize,
   leaveLabel,
   onLeave,
-  onWatch,
 }: {
   won: boolean
   place: number | null
   prize: number
   leaveLabel: string
   onLeave: () => void
-  onWatch?: () => void
 }) {
   const money = useMoney()
   return (
@@ -673,16 +733,25 @@ function EndCard({
           >
             {leaveLabel}
           </button>
-          {onWatch && (
-            <button
-              onClick={onWatch}
-              className="text-sm text-white/75 underline underline-offset-4 transition hover:text-white"
-            >
-              Watch it out
-            </button>
-          )}
         </div>
       </div>
     </motion.div>
   )
+}
+
+/** A per-tab flag. Storage can be missing or refuse; then it is simply unset. */
+function readFlag(key: string): boolean {
+  try {
+    return sessionStorage.getItem(key) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeFlag(key: string): void {
+  try {
+    sessionStorage.setItem(key, '1')
+  } catch {
+    // Not remembered: a reload asks again, which is harmless.
+  }
 }

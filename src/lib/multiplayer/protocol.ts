@@ -29,6 +29,11 @@ export interface Hello {
   ring: string | null
   /** Your quiet hours, which a slow game's clock skips. */
   quiet?: Quiet
+  /**
+   * Watch rather than sit down. Ignored for somebody already seated, who is
+   * always put back in their seat.
+   */
+  watch?: true
 }
 
 export const REPORT_REASONS = ['abuse', 'camera', 'cheating', 'other'] as const
@@ -62,6 +67,10 @@ export type ClientMessage =
   | { t: 'media'; media: MediaState }
   /** A WebRTC offer, answer or candidate for one other seat. Passed on untouched. */
   | { t: 'signal'; to: string; data: unknown }
+  /** The host lets people watch from the rail, or stops them. */
+  | { t: 'spectators'; allow: boolean }
+  /** The host removes somebody watching, for good. */
+  | { t: 'unwatch'; id: string }
   | { t: 'ping' }
 
 export type ServerError =
@@ -83,6 +92,10 @@ export type ServerError =
   | 'bad-settings'
   /** Already in as many slow games as anybody may be. */
   | 'too-many'
+  /** The host has turned watching off. */
+  | 'no-watchers'
+  /** As many people are watching as may. */
+  | 'watch-full'
 
 export type ServerMessage =
   /** `now` is the server's clock, so a turn timer can be drawn without trusting the device's. */
@@ -162,6 +175,7 @@ function parseHello(m: Obj): Hello | null {
     avatar,
     ring,
     ...(quiet ? { quiet } : {}),
+    ...(m.watch === true ? { watch: true as const } : {}),
   }
 }
 
@@ -307,6 +321,10 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
         typeof m.media.mic === 'boolean'
         ? { t: 'media', media: { camera: m.media.camera, mic: m.media.mic } }
         : null
+    case 'spectators':
+      return typeof m.allow === 'boolean' ? { t: 'spectators', allow: m.allow } : null
+    case 'unwatch':
+      return isStr(m.id, 12) ? { t: 'unwatch', id: m.id } : null
     case 'signal':
       return isStr(m.to, 12) && JSON.stringify(m.data ?? null).length <= MAX_SIGNAL
         ? { t: 'signal', to: m.to, data: m.data }

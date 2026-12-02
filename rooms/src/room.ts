@@ -18,8 +18,10 @@ import { DurableObject } from 'cloudflare:workers'
 import {
   act,
   addBots,
+  banWatcher,
   block,
   blockedBetween,
+  canWatch,
   configure,
   DEFAULT_SETTINGS,
   createRoom,
@@ -32,6 +34,8 @@ import {
   roomVenue,
   setPre,
   setQuiet,
+  setSpectators,
+  spectatorsAllowed,
   start,
   tick,
   type Joiner,
@@ -47,7 +51,7 @@ import {
   type ServerError,
   type ServerMessage,
 } from '@/lib/multiplayer/protocol'
-import { viewFor } from '@/lib/multiplayer/view'
+import { viewFor, type WatcherView } from '@/lib/multiplayer/view'
 import { cardFor, goneCard } from '@/lib/multiplayer/slowCard'
 import { parseQuiet } from '@/lib/multiplayer/protocol'
 import { quietOf, type PlayPrefs } from '@/lib/multiplayer/notices'
@@ -61,6 +65,12 @@ interface Attachment {
   userId: string | null
   playerId: string | null
   media: MediaState
+  /**
+   * Somebody watching from the rail rather than seated: how the table sees
+   * them. Kept on the socket, not in `RoomState`, so a socket that dies takes
+   * its watcher with it and a watcher never costs a write.
+   */
+  watcher?: WatcherView | null
 }
 
 export interface InitBody {
@@ -217,6 +227,8 @@ export class PokerRoom extends DurableObject<Env> {
           maxSeats: room.maxSeats,
           host: host?.name ?? null,
           forRoll: room.settings.forRoll,
+          spectators: spectatorsAllowed(room),
+          watching: this.watchers().length,
           ...(room.kind === 'slow'
             ? { moveHours: room.settings.moveHours, ending: room.settings.ending }
             : {}),
@@ -256,12 +268,45 @@ export class PokerRoom extends DurableObject<Env> {
     }
   }
 
-  private broadcast(room: RoomState): void {
+  /**
+   * Everybody watching from the rail, read from the sockets. `gone` are
+   * sockets on their way out (closed by us or by the other end), which can
+   * still be listed for a moment after.
+   */
+  private watchers(gone?: ReadonlySet<WebSocket>): WatcherView[] {
+    const out: WatcherView[] = []
+    for (const ws of this.ctx.getWebSockets()) {
+      if (gone?.has(ws)) continue
+      const a = ws.deserializeAttachment() as Attachment | null
+      if (a?.watcher) out.push(a.watcher)
+    }
+    return out
+  }
+
+  private broadcast(room: RoomState, gone?: ReadonlySet<WebSocket>): void {
     const now = Date.now()
+    const watchers = this.watchers(gone)
+    for (const ws of this.ctx.getWebSockets()) {
+      if (gone?.has(ws)) continue
+      const a = ws.deserializeAttachment() as Attachment
+      if (a.userId) this.send(ws, { t: 'room', view: viewFor(room, a.userId, watchers), now })
+    }
+  }
+
+  /** Send away every watcher `which` picks, with the reason, and tell the table. */
+  private dismissWatchers(
+    room: RoomState,
+    which: (a: Attachment) => boolean,
+    error: ServerError,
+  ): void {
+    const gone = new Set<WebSocket>()
     for (const ws of this.ctx.getWebSockets()) {
       const a = ws.deserializeAttachment() as Attachment
-      if (a.userId) this.send(ws, { t: 'room', view: viewFor(room, a.userId), now })
+      if (a.watcher && which(a)) gone.add(ws)
     }
+    if (gone.size === 0) return
+    for (const ws of gone) this.fail(ws, error, true)
+    this.broadcast(room, gone)
   }
 
   /**
@@ -275,6 +320,8 @@ export class PokerRoom extends DurableObject<Env> {
     const room = this.room
     for (const ws of sockets) {
       const me = ws.deserializeAttachment() as Attachment
+      // Watchers have no camera or mic and are sent nobody's.
+      if (me.watcher) continue
       const media: Record<string, MediaState> = {}
       for (const a of all) {
         if (!a.playerId || !a.userId) continue
@@ -344,6 +391,11 @@ export class PokerRoom extends DurableObject<Env> {
       // write that message's change away.
       let current = await this.load()
       if (!current || current.phase === 'closed') return this.fail(ws, 'no-room', true)
+      // Watching: only for somebody not seated. A seated player asking to
+      // watch is put back in their seat, below, like any reconnect.
+      if (msg.watch && !current.players.some((p) => p.userId === userId)) {
+        return this.watch(ws, current, userId, msg.name, msg.avatar)
+      }
       let quiet = msg.quiet
       if (current.kind === 'slow') {
         // The hours set in Settings win over whatever this device sent.
@@ -379,6 +431,16 @@ export class PokerRoom extends DurableObject<Env> {
     }
 
     const userId = a.userId
+    if (a.watcher) {
+      // A watcher has nothing to act on. Only leaving (and the ping above);
+      // checked here, before the switch, so a command added later is never
+      // open to the rail by accident.
+      if (msg.t === 'hello') return
+      if (msg.t !== 'leave') return this.fail(ws, 'not-seated')
+      ws.close(1000, 'left')
+      this.broadcast(room, new Set([ws]))
+      return
+    }
     const rng = cryptoRng
     switch (msg.t) {
       case 'hello':
@@ -408,6 +470,23 @@ export class PokerRoom extends DurableObject<Env> {
           const o = other.deserializeAttachment() as Attachment
           if (o.userId === target) this.fail(other, 'kicked', true)
         }
+        return
+      }
+      case 'spectators': {
+        const result = setSpectators(room, userId, msg.allow)
+        await this.apply(ws, result)
+        if (result.ok && !msg.allow) this.dismissWatchers(result.state, () => true, 'no-watchers')
+        return
+      }
+      case 'unwatch': {
+        const target = this.ctx
+          .getWebSockets()
+          .map((o) => o.deserializeAttachment() as Attachment)
+          .find((o) => o.watcher?.id === msg.id)?.userId
+        if (!target) return this.fail(ws, 'illegal')
+        const result = banWatcher(room, userId, target)
+        await this.apply(ws, result)
+        if (result.ok) this.dismissWatchers(result.state, (o) => o.userId === target, 'kicked')
         return
       }
       case 'leave': {
@@ -463,6 +542,34 @@ export class PokerRoom extends DurableObject<Env> {
     }
   }
 
+  /**
+   * Somebody not seated starts watching. Nothing is stored: they live on this
+   * socket, and the table is told who is on the rail.
+   */
+  private watch(
+    ws: WebSocket,
+    room: RoomState,
+    userId: string,
+    name: string,
+    avatar: WatcherView['avatar'],
+  ): void {
+    // One socket per person here too: their other tab is replaced, so it is
+    // not counted against the cap.
+    const others = this.ctx.getWebSockets().filter((o) => o !== ws)
+    const replaced = new Set(
+      others.filter((o) => (o.deserializeAttachment() as Attachment).userId === userId),
+    )
+    const refused = canWatch(room, userId, this.watchers(replaced).length)
+    if (refused) {
+      this.fail(ws, refused, true)
+      return
+    }
+    for (const o of replaced) o.close(4001, 'replaced')
+    const watcher: WatcherView = { id: watcherId(), name, avatar }
+    ws.serializeAttachment({ userId, playerId: null, media: OFF, watcher } satisfies Attachment)
+    this.broadcast(room, replaced)
+  }
+
   async webSocketClose(ws: WebSocket): Promise<void> {
     await this.dropped(ws)
   }
@@ -474,6 +581,12 @@ export class PokerRoom extends DurableObject<Env> {
   private async dropped(ws: WebSocket): Promise<void> {
     const a = ws.deserializeAttachment() as Attachment | null
     if (!a?.userId) return
+    if (a.watcher) {
+      // Nothing changes at the table but who is on the rail.
+      const room = await this.load()
+      if (room && room.phase !== 'closed') this.broadcast(room, new Set([ws]))
+      return
+    }
     // Still here on another socket (the tab that replaced this one).
     const elsewhere = this.ctx
       .getWebSockets()
@@ -576,4 +689,10 @@ export class PokerRoom extends DurableObject<Env> {
       return stun
     }
   }
+}
+
+/** A watcher's id at the table: short, random, and nothing to do with their account. */
+function watcherId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(5))
+  return `w${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`
 }

@@ -33,6 +33,13 @@ export interface SeatView {
   quiet?: Quiet
 }
 
+/** Somebody watching from the rail. `id` names the socket, never the account. */
+export interface WatcherView {
+  id: string
+  name: string
+  avatar: AvatarSpec
+}
+
 export interface RoomView {
   code: string
   kind: RoomKind
@@ -69,6 +76,8 @@ export interface RoomView {
   seen: { hand: number; actions: number } | null
   /** Slow games: the last few finished hands, as you may see them. Oldest first. */
   history: { index: number; hand: HandState }[]
+  /** Who is watching from the rail. Private rooms only; empty everywhere else. */
+  watchers: WatcherView[]
 }
 
 /** Whose cards are face up for everybody: the players a showdown turned over. */
@@ -91,7 +100,11 @@ export function redactHand(hand: HandState, viewerId: string | null): HandState 
   }
 }
 
-export function viewFor(state: RoomState, userId: string | null): RoomView {
+export function viewFor(
+  state: RoomState,
+  userId: string | null,
+  watchers: readonly WatcherView[] = [],
+): RoomView {
   const me = userId ? state.players.find((p) => p.userId === userId) : undefined
   const hand = state.hand
   const held: Record<string, number> = {}
@@ -147,5 +160,8 @@ export function viewFor(state: RoomState, userId: string | null): RoomView {
       index: h.index,
       hand: redactHand(h.hand, me?.id ?? null),
     })),
+    // Picked field by field: the server's own record of a watcher carries their
+    // account, and that must never ride along.
+    watchers: watchers.map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })),
   }
 }

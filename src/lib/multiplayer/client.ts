@@ -112,6 +112,10 @@ export interface RoomPeek {
   /** Slow games only. */
   moveHours?: MoveHours
   ending?: SlowEnding
+  /** Whether people may watch: a private live room with the host's rule on. Absent from an older server. */
+  spectators?: boolean
+  /** How many are watching now. */
+  watching?: number
 }
 
 export async function peekRoom(code: string): Promise<RoomPeek | null> {

@@ -40,6 +40,7 @@ table ever sees another player's Roll or rank.
 | Bots | **Quick match fills with AI strangers** (tagged "AI") after about 30 seconds. **A host may add the cast to a private room.** | 2026-10-11 |
 | Where | **A separate Worker**, so the Pages deploy is untouched. | 2026-10-11 |
 | Menu | **A fifth tile** under "Other ways to play", first in the row and full width on a phone. | 2026-10-11 |
+| Spectators | **Private live rooms only**, for anyone signed in with the code. The host's rule, on by default, changeable any time. No delay, no camera or mic, and the table sees who is watching. | 2026-12-01 |
 
 ## Slow games (2026-10-22)
 
@@ -177,6 +178,7 @@ Timings live in `room.ts`:
 | A quick table waits for its players | 15 s |
 | A finished room is cleared | 30 min |
 | An unstarted room is cleared | 2 h |
+| People watching one room | 20 at most |
 
 ## Camera and microphone
 
@@ -201,6 +203,41 @@ them**. That tap is also what lets iOS and Android play the other seats' audio.
   WebView grants capture to playpip.io (`mediaCapturePermissionGrantType`). The app reports
   the `media` capability; an app without it hides the buttons. It ships in the first store build (1.0.0);
   see `mobile/README.md`.
+
+## Spectators (2026-12-01)
+
+Somebody with the code and a free account can watch a **private live room** from the rail: in
+the lobby, or once it is dealt. Quick match and slow games can't be watched (`canWatch` says
+`not-invited`).
+
+- **What a watcher sees** is `viewFor(state, theirId)` with no seat: everything the whole
+  table sees, and nobody's cards until a showdown turns them over. There is no delay, because
+  a watcher never holds anything a player at the table doesn't.
+- **Watchers live on their sockets, not in `RoomState`.** Each one is a `watcher` on the
+  socket's attachment (`rooms/src/room.ts`), so a socket that dies takes its watcher with it
+  and watching never writes to storage. `broadcast` reads the list and every view carries it as
+  `watchers` (an id per socket, a name and a face: never the account).
+- **A watcher can only ping and leave.** Anything else gets `not-seated`, checked before the
+  message switch so a new command is never open to the rail by accident. They get no camera,
+  mic or ICE, and nobody's media list.
+- **Asking to watch is safe for a player.** The hello's `watch: true` is ignored for
+  somebody seated, who is put back in their seat. That is why the join screen's **Go to the
+  table** asks to watch: it can't know who is dealt in.
+- **The host's rule** (`setSpectators`, the **Let people watch** switch in the rail sheet, the eye in the bar)
+  works before and after the deal. Turning it off sends everybody watching away
+  (`no-watchers`). Rooms stored before the rule count as on.
+- **Removing a watcher** (`banWatcher`, **Remove** in the rail sheet) bans their account, like
+  a kick: they can't watch again or sit down. The host's blocks also keep people from watching.
+- **Player or watcher, before the deal.** The join screen offers **Join** and **Just watch**
+  while a lobby has a free chair, and **Watch** once it is full. After the deal it is watch only
+  (the game is a sit-and-go). Somebody watching a lobby gets **Take a seat** while a chair is
+  free and they can cover the buy-in: a fresh hello without `watch`, which the server seats in
+  place of the watching socket. No server change was needed for it.
+- **At most 20** watch a room at once (`MAX_WATCHERS`, `watch-full`).
+- `GET /rooms/:code` returns `spectators` and `watching` for the join screen.
+
+Not yet: reporting or blocking a watcher (the host's Remove covers abuse), and a seated player
+moving to the rail (they leave and come back with **Just watch**).
 
 ## Reporting, blocking and muting (2026-10-11)
 
@@ -313,7 +350,18 @@ Two browsers, or a phone and a laptop. One should be a member and the other a fr
       avatar back and the camera light goes out.
 - [ ] Repeat on iOS Safari, and in the iOS app (TestFlight) (one system prompt per
       permission, no second web prompt).
+- [ ] Get knocked out with the game still on: the losing hand plays out, then at the next deal
+      a **Knocked out** popup offers **Keep watching** or **Leave the table**. Keep watching
+      survives a reload. The game's end still shows the end card.
 - [ ] Play to the end. The winner's Roll gains the prize once; a refresh on the end card does
       not pay twice.
+- [ ] A third account opens a dealt private room's link: **Go to the table** puts them on the
+      rail. They see no hole cards before a showdown, no action bar, and no camera or mic.
+      Everybody at the table sees the eye with 1 and their name.
+- [ ] The host removes them from the rail sheet: their screen says so and the link won't let
+      them back in. The host turns **Let people watch** off: everybody watching is sent away.
+- [ ] A seated player opening the same link with **Go to the table** is back in their seat.
+- [ ] Before the deal, a friend picks **Just watch**: every chair is drawn round the felt and
+      **Take a seat** sits them down in a free one.
 - [ ] Two members queue at the same stake: matched together, the cast in the remaining chairs.
       One member alone: dealt in with the cast after about 30 s.

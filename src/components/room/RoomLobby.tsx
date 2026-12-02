@@ -23,12 +23,14 @@ import { feltFor, feltSeatPositions, TALL_PHONE } from '@/lib/tableSeats'
 import { useCopied } from '@/lib/useCopied'
 import { useIsMobile, useMediaQuery } from '@/lib/useMediaQuery'
 import { useMoney } from '@/lib/useMoney'
+import { useSpendableRoll } from '@/lib/useSpendableRoll'
 import { cn } from '@/lib/utils'
 import { useMedia } from '@/store/media'
 import { useProfile } from '@/store/profile'
 import { useRoom } from '@/store/room'
 import { PlayerSheet } from './PlayerSheet'
 import { PushPrompt } from './PushPrompt'
+import { RailButton } from './Rail'
 import { RoomRulesDialog } from './RoomSettings'
 import {
   CameraToggle,
@@ -79,7 +81,8 @@ export function RoomLobby({
   const accent = venue?.accent ?? '#7C8CF0'
   const me = view.players.find((p) => p.id === view.you)
   const others = view.players.filter((p) => p.id !== view.you)
-  const chairs = view.maxSeats - 1
+  // Somebody watching has no chair at the near rail: every chair is round the felt.
+  const chairs = view.you === null ? view.maxSeats : view.maxSeats - 1
   const g = feltFor(isMobile, chairs, tallPhone)
   const positions = feltSeatPositions(chairs, g)
   const host = view.players.find((p) => p.host)
@@ -157,6 +160,7 @@ export function RoomLobby({
           actions={
             <>
               {live && !isMobile && <MediaControls bar />}
+              <RailButton view={view} />
               <AppBarAction
                 label="Table rules"
                 onClick={() => {
@@ -243,7 +247,8 @@ export function RoomLobby({
                     style={{ width: size, height: size }}
                   >
                     <div className="rounded-full shadow-lg shadow-table-shade/70 ring-2 ring-table-shade">
-                      {seat.bot ? (
+                      {/* Somebody watching has no seat to report or block from. */}
+                      {seat.bot || view.you === null ? (
                         faceFor(seat, size)
                       ) : (
                         <button
@@ -346,7 +351,9 @@ export function RoomLobby({
 
           {slow && <PushPrompt />}
 
-          {view.isHost ? (
+          {view.you === null ? (
+            <TakeSeat view={view} full={full} />
+          ) : view.isHost ? (
             <div className="flex w-full gap-2">
               {/* A slow game is for friends: no regulars (Will, 2026-10-22). */}
               {!slow && (
@@ -422,5 +429,42 @@ export function RoomLobby({
         </AnimatePresence>
       </div>
     </TableStyleContext.Provider>
+  )
+}
+
+/**
+ * Watching a room before the deal: the way to a free chair. Sitting down is a
+ * fresh hello without `watch`, which the server seats in place of this socket.
+ */
+function TakeSeat({ view, full }: { view: RoomView; full: boolean }) {
+  const money = useMoney()
+  const spendable = useSpendableRoll()
+  const enter = useRoom((s) => s.enter)
+  const short = view.settings.forRoll && spendable < view.buyIn
+  const why = full
+    ? 'Every chair is taken.'
+    : short
+      ? `The buy-in is ${money(view.buyIn)} and your Roll has ${money(spendable)}.`
+      : view.settings.forRoll
+        ? `${money(view.buyIn)} buy-in.`
+        : 'For fun: no buy-in.'
+  return (
+    <div className="flex w-full items-center justify-between gap-3 rounded-2xl border border-foreground/10 bg-foreground/[0.03] px-4 py-3">
+      <div className="min-w-0 text-left">
+        <p className="text-sm font-medium">Watching from the rail</p>
+        <p className="text-2xs text-muted-foreground">{why}</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => {
+          sound.play('call')
+          enter(view.code)
+        }}
+        disabled={full || short}
+        className="shrink-0 rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition enabled:hover:bg-primary/90 enabled:active:scale-[0.97] disabled:opacity-40"
+      >
+        Take a seat
+      </button>
+    </div>
   )
 }

@@ -47,6 +47,8 @@ const ERROR_COPY: Partial<Record<ServerError, string>> = {
   closed: 'That room has closed.',
   kicked: 'The host removed you from this room.',
   'too-many': 'You’re in ten slow games already. Finish one first.',
+  'no-watchers': 'The host isn’t letting anyone watch this table.',
+  'watch-full': 'As many people are watching as the table allows. Try again in a bit.',
 }
 
 export function RoomScreen() {
@@ -91,7 +93,12 @@ export function RoomScreen() {
   }
   if (!view) return <Waiting label="Pulling up a chair" />
 
-  const live = view.kind === 'private' && mediaSupported() && (!inApp() || appSupports('media'))
+  // Somebody watching from the rail has no camera or mic, and hears nobody's.
+  const live =
+    view.kind === 'private' &&
+    view.you !== null &&
+    mediaSupported() &&
+    (!inApp() || appSupports('media'))
 
   return (
     <>
@@ -178,6 +185,15 @@ function JoinGate({ code }: { code: string }) {
   const full = peek.phase === 'lobby' && peek.seated >= peek.maxSeats
   // Signed out, nobody can be one of the players already dealt in.
   const shut = !signedIn && (full || peek.phase === 'playing')
+  // A private room's host can let people watch from the rail. Asking to watch
+  // is safe for a player too: the server puts anybody seated back in their seat.
+  const watchable = peek.kind === 'private' && peek.spectators === true
+  const watch = () => {
+    sound.play('call')
+    enter(code, { watch: true })
+  }
+  const others = peek.watching ?? 0
+  const alongside = others > 0 ? `, with ${others} other${others === 1 ? '' : 's'}` : ''
   const openAccount = (mode: AccountMode) => {
     sound.play('tap')
     setAccount(mode)
@@ -213,7 +229,11 @@ function JoinGate({ code }: { code: string }) {
         {shut ? (
           <>
             <p className="text-sm text-muted-foreground">
-              {full ? ERROR_COPY.full : ERROR_COPY.started}
+              {watchable
+                ? `${full ? 'That table is full' : 'That game has started'}. A free account lets you watch from the rail.`
+                : full
+                  ? ERROR_COPY.full
+                  : ERROR_COPY.started}
             </p>
             <Link
               href="/game?account=new"
@@ -241,7 +261,27 @@ function JoinGate({ code }: { code: string }) {
             </button>
           </>
         ) : full ? (
-          <p className="text-sm text-muted-foreground">{ERROR_COPY.full}</p>
+          watchable ? (
+            <>
+              <p className="text-sm text-muted-foreground">
+                That table is full. You can watch from the rail.
+              </p>
+              <button type="button" onClick={watch} className={primaryButton}>
+                Watch
+              </button>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">{ERROR_COPY.full}</p>
+          )
+        ) : peek.phase === 'playing' && watchable ? (
+          <>
+            <button type="button" onClick={watch} className={primaryButton}>
+              Go to the table
+            </button>
+            <p className="-mt-2 text-sm text-muted-foreground">
+              Dealt in? You’re back in your seat. Otherwise you watch from the rail{alongside}.
+            </p>
+          </>
         ) : short ? (
           <>
             <p className="text-sm text-muted-foreground">
@@ -251,18 +291,31 @@ function JoinGate({ code }: { code: string }) {
             <Link href="/game" className={secondaryButton}>
               Play the ladder
             </Link>
+            {watchable && (
+              <button type="button" onClick={watch} className={quietButton}>
+                Watch from the rail instead
+              </button>
+            )}
           </>
         ) : (
-          <button
-            type="button"
-            onClick={() => {
-              sound.play('call')
-              enter(code)
-            }}
-            className={primaryButton}
-          >
-            {peek.phase === 'playing' ? 'Back to the table' : 'Join'}
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                sound.play('call')
+                enter(code)
+              }}
+              className={primaryButton}
+            >
+              {peek.phase === 'playing' ? 'Back to the table' : 'Join'}
+            </button>
+            {/* Before the deal, a seat or the rail: a watcher can still take a free chair later. */}
+            {watchable && peek.phase === 'lobby' && (
+              <button type="button" onClick={watch} className={quietButton}>
+                Just watch
+              </button>
+            )}
+          </>
         )}
       </div>
       <AccountDialog

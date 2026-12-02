@@ -46,7 +46,10 @@ interface RoomStore {
   session: number
   /** Your move is on its way to the server: the buttons stand down until it answers. */
   pending: boolean
-  enter: (code: string) => void
+  /** On the rail: in the room to watch, with no seat. Asked for again on every reconnect. */
+  watching: boolean
+  /** Sit down at (or come back to) a room, or with `watch`, watch it from the rail. */
+  enter: (code: string, opts?: { watch?: boolean }) => void
   /** Stand up: the seat is freed before the deal, folded for after it. */
   leave: () => void
   /**
@@ -63,6 +66,10 @@ interface RoomStore {
   addBots: (count: number) => void
   removeBot: (id: string) => void
   kick: (id: string) => void
+  /** The host lets people watch, or sends them all away. */
+  setSpectators: (allow: boolean) => void
+  /** The host removes somebody watching, for good. */
+  unwatch: (id: string) => void
   report: (id: string, reason: ReportReason) => void
   block: (id: string) => void
   setMedia: (media: MediaState) => void
@@ -242,6 +249,7 @@ export const useRoom = create<RoomStore>((set, get) => {
           avatar: avatar ?? { seed: name || 'pip', backgroundColor: 'b6e3f4' },
           ring: avatarRing,
           quiet: deviceQuiet(),
+          ...(get().watching ? { watch: true as const } : {}),
         } satisfies ClientMessage),
       )
       set({ connection: 'open' })
@@ -308,9 +316,11 @@ export const useRoom = create<RoomStore>((set, get) => {
     won: false,
     session: 0,
     pending: false,
+    watching: false,
 
-    enter: (code) => {
-      if (get().code === code && get().connection !== 'gone') return
+    enter: (code, opts) => {
+      const watching = opts?.watch === true
+      if (get().code === code && get().connection !== 'gone' && get().watching === watching) return
       teardown()
       attempts = 0
       set({
@@ -321,6 +331,7 @@ export const useRoom = create<RoomStore>((set, get) => {
         media: {},
         iceServers: [],
         won: false,
+        watching,
       })
       void open(code)
     },
@@ -328,12 +339,12 @@ export const useRoom = create<RoomStore>((set, get) => {
     leave: () => {
       send({ t: 'leave' })
       teardown()
-      set({ code: null, connection: 'idle', view: null, media: {}, error: null })
+      set({ code: null, connection: 'idle', view: null, media: {}, error: null, watching: false })
     },
 
     exit: () => {
       teardown()
-      set({ code: null, connection: 'idle', view: null, media: {}, error: null })
+      set({ code: null, connection: 'idle', view: null, media: {}, error: null, watching: false })
     },
 
     act: (action) => {
@@ -354,6 +365,8 @@ export const useRoom = create<RoomStore>((set, get) => {
     addBots: (count) => send({ t: 'bots', count }),
     removeBot: (id) => send({ t: 'unbot', id }),
     kick: (id) => send({ t: 'kick', id }),
+    setSpectators: (allow) => send({ t: 'spectators', allow }),
+    unwatch: (id) => send({ t: 'unwatch', id }),
     report: (id, reason) => send({ t: 'report', id, reason }),
     block: (id) => send({ t: 'block', id }),
     setMedia: (media) => send({ t: 'media', media }),

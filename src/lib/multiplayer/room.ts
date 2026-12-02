@@ -116,6 +116,11 @@ export interface RoomSettings {
   moveHours?: MoveHours
   /** Slow games: how the game ends. */
   ending?: SlowEnding
+  /**
+   * Private rooms: whether people who are not seated may watch from the rail.
+   * Absent on rooms stored before the rule existed, which count as on.
+   */
+  spectators?: boolean
 }
 
 export const DEFAULT_SETTINGS: Omit<RoomSettings, 'seats'> = {
@@ -231,6 +236,10 @@ export type RoomError =
   | 'closed'
   | 'kicked'
   | 'bad-settings'
+  /** The host has turned watching off. */
+  | 'no-watchers'
+  /** As many people are watching as may. */
+  | 'watch-full'
 
 export type Result = { ok: true; state: RoomState } | { ok: false; error: RoomError }
 
@@ -463,6 +472,57 @@ export function block(state: RoomState, userId: string, playerId: string): Resul
 /** Whether either of two accounts has blocked the other. */
 export function blockedBetween(state: RoomState, a: string, b: string): boolean {
   return Boolean(state.blocks[a]?.includes(b) || state.blocks[b]?.includes(a))
+}
+
+// --- spectators ---------------------------------------------------------------
+//
+// Somebody who is not seated can watch a private live room from the rail. They
+// are not part of `RoomState`: the room server knows them by their sockets, so
+// a socket that dies takes its watcher with it and nothing is stored. What a
+// watcher is sent is `viewFor(state, theirId)` with no seat, so only what the
+// whole table can see: never a hole card before a showdown turns it over.
+
+/** People watching one room at most. */
+export const MAX_WATCHERS = 20
+
+/** Whether a room lets people watch. Only private live rooms, and only with the host's rule on. */
+export function spectatorsAllowed(state: Pick<RoomState, 'kind' | 'settings'>): boolean {
+  return state.kind === 'private' && state.settings.spectators !== false
+}
+
+/**
+ * Whether `userId`, who is not seated, may start watching while `watching`
+ * others already are. Null if they may; otherwise why not.
+ */
+export function canWatch(state: RoomState, userId: string, watching: number): RoomError | null {
+  if (state.phase === 'closed' || state.phase === 'finished') return 'closed'
+  // Quick match is strangers the queue put together; a slow game has its own catch-up.
+  if (state.kind !== 'private') return 'not-invited'
+  if (state.banned.includes(userId)) return 'kicked'
+  if (state.hostUserId && state.blocks[state.hostUserId]?.includes(userId)) return 'kicked'
+  if (state.settings.spectators === false) return 'no-watchers'
+  if (watching >= MAX_WATCHERS) return 'watch-full'
+  return null
+}
+
+/** The host lets people watch, or stops them. Any time, unlike the other rules. */
+export function setSpectators(state: RoomState, userId: string, allow: boolean): Result {
+  if (state.kind !== 'private' || state.hostUserId !== userId) return fail('not-host')
+  if (state.phase === 'closed') return fail('closed')
+  if ((state.settings.spectators !== false) === allow) return ok(state)
+  return ok(bump({ ...state, settings: { ...state.settings, spectators: allow } }))
+}
+
+/**
+ * The host removes somebody watching. Like a kick, it is for good: they can no
+ * longer watch this room or sit down at it.
+ */
+export function banWatcher(state: RoomState, userId: string, targetUserId: string): Result {
+  if (state.kind !== 'private' || state.hostUserId !== userId) return fail('not-host')
+  // A seated person is removed with `kick`, which also deals with their seat.
+  if (targetUserId === userId || playerFor(state, targetUserId)) return fail('illegal')
+  if (state.banned.includes(targetUserId)) return ok(state)
+  return ok(bump({ ...state, banned: [...state.banned, targetUserId] }))
 }
 
 /** The host changes the table before the deal. Anything out of range is refused whole. */

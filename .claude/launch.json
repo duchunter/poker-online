@@ -1,0 +1,28 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "rooms-dev",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "rooms:dev",
+        "--port",
+        "8787",
+        "--var",
+        "DEV_AUTH:1",
+        "--var",
+        "ALLOWED_ORIGINS:http://localhost:3100,http://127.0.0.1:3100,http://pip.localhost:3100"
+      ],
+      "port": 8787
+    },
+    {
+      "name": "web-rooms",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "NEXT_PUBLIC_ROOMS_URL=http://localhost:8787 NEXT_PUBLIC_ROOMS_DEV_AUTO=1 pnpm dev -p 3100"
+      ],
+      "port": 3100
+    }
+  ]
+}
