@@ -11,6 +11,12 @@ import { cn } from '@/lib/utils'
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
 
+/** "1,200" / "1200" → 1200. Anything without a digit → null (still typing). */
+const parseChips = (text: string): number | null => {
+  const digits = text.replace(/\D/g, '')
+  return digits ? Number(digits) : null
+}
+
 export function ActionBar({
   hand,
   marked = [],
@@ -33,6 +39,8 @@ export function ActionBar({
   const money = useMoney()
   const [sizerOpen, setSizerOpen] = useState(false)
   const [raiseTo, setRaiseTo] = useState(0)
+  /** The amount field's text while the player is typing in it; null mirrors `raiseTo`. */
+  const [draft, setDraft] = useState<string | null>(null)
 
   const legal = legalActions(hand)
   const hero = hand.players[hand.toActIndex]
@@ -50,6 +58,7 @@ export function ActionBar({
 
   const openSizer = () => {
     setRaiseTo(clamp(legal.minRaiseTo, legal.minRaiseTo, legal.maxRaiseTo))
+    setDraft(null)
     setSizerOpen(true)
   }
   const preset = (fraction: number) => {
@@ -120,18 +129,45 @@ export function ActionBar({
               {isAllIn ? 'All in' : money(raiseTo)}
             </div>
 
-            <input
-              type="range"
-              min={legal.minRaiseTo}
-              max={legal.maxRaiseTo}
-              value={raiseTo}
-              onChange={(e) => setRaiseTo(Number(e.target.value))}
-              aria-label={legal.canBet ? 'Bet size' : 'Raise size'}
-              // Without this the slider reads out a bare chip count. Say what
-              // the big number above it says.
-              aria-valuetext={isAllIn ? 'All in' : money(raiseTo)}
-              className="w-full accent-foreground"
-            />
+            <div className="flex items-center gap-3">
+              <input
+                type="range"
+                min={legal.minRaiseTo}
+                max={legal.maxRaiseTo}
+                value={raiseTo}
+                onChange={(e) => {
+                  setDraft(null)
+                  setRaiseTo(Number(e.target.value))
+                }}
+                aria-label={legal.canBet ? 'Bet size' : 'Raise size'}
+                // Without this the slider reads out a bare chip count. Say what
+                // the big number above it says.
+                aria-valuetext={isAllIn ? 'All in' : money(raiseTo)}
+                className="min-w-0 flex-1 accent-foreground"
+              />
+              <input
+                type="text"
+                inputMode="numeric"
+                // While typing, show exactly what was typed; otherwise mirror
+                // the slider. The amount itself is always clamped to the legal
+                // range, so the confirm button never sends an illegal size.
+                value={draft ?? money(raiseTo)}
+                onChange={(e) => {
+                  setDraft(e.target.value)
+                  const typed = parseChips(e.target.value)
+                  if (typed !== null) {
+                    setRaiseTo(clamp(typed, legal.minRaiseTo, legal.maxRaiseTo))
+                  }
+                }}
+                onFocus={(e) => e.target.select()}
+                onBlur={() => setDraft(null)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur()
+                }}
+                aria-label={legal.canBet ? 'Bet amount' : 'Raise to amount'}
+                className="w-24 rounded-lg bg-foreground/[0.06] px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:ring-2 focus:ring-foreground/20"
+              />
+            </div>
 
             <div className="flex gap-2">
               {(['½', '¾', 'Pot'] as const).map((label, i) => (

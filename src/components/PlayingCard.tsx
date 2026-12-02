@@ -89,15 +89,38 @@ export const SIZES = {
 
 export type CardSize = keyof typeof SIZES
 
+// The `corners` face: a printed card's layout — a rank-over-suit index in the
+// top-left corner and the same index upside down in the bottom-right. Your
+// hole cards at a multiplayer table wear it, so a peeled corner shows rank and
+// suit the way a real card's does. The index is a jumbo one, as large as two
+// can stack on the card and still clear each other. Same card-face rule as
+// SIZES: vw caps are the rem size on a 320px phone, scaled to the card's vw
+// width.
+const CORNERS: Partial<Record<CardSize, { rank: string; suit: string; pad: string }>> = {
+  board: {
+    rank: 'text-[min(1.75rem,6.85vw)] sm:text-[1.75rem]',
+    suit: 'text-[min(1.25rem,4.9vw)] sm:text-xl',
+    pad: 'p-[min(0.375rem,1.5vw)] sm:p-1.5',
+  },
+  hero: {
+    rank: 'text-[min(1.25rem,6.25vw)] sm:text-xl',
+    suit: 'text-[min(1rem,5vw)] sm:text-base',
+    pad: 'p-[min(0.375rem,1.9vw)] sm:p-1.5',
+  },
+}
+
 export function PlayingCard({
   card,
   size = 'md',
   faceDown = false,
+  layout = 'stacked',
   className,
 }: {
   card?: Card | null
   size?: CardSize
   faceDown?: boolean
+  /** `corners` only where CORNERS has the size; anywhere else, the usual face. */
+  layout?: 'stacked' | 'corners'
   className?: string
 }) {
   const s = SIZES[size]
@@ -131,6 +154,54 @@ export function PlayingCard({
   }
 
   const ink = inkFor(card.suit, deckFace)
+
+  const corners = layout === 'corners' ? CORNERS[size] : undefined
+  if (corners) {
+    const suitStyle = cn(
+      ink,
+      contrast && 'inline-block scale-110',
+      minimal && 'inline-block scale-90 opacity-80',
+    )
+    const index = (flip: boolean) => (
+      <span
+        className={cn(
+          'relative flex flex-col items-center leading-none',
+          flip && 'self-end rotate-180',
+        )}
+      >
+        <span
+          className={cn(
+            corners.rank,
+            'tracking-tight',
+            rankWeight,
+            // Big Index: the corner rank a fifth larger, grown from its corner.
+            bigIndex && 'inline-block origin-top scale-[1.2]',
+            ink,
+          )}
+        >
+          {rankLabel(card.rank)}
+        </span>
+        {/* Tucked up under the rank: a suit glyph carries air above it. */}
+        <span className={cn(corners.suit, '-mt-[0.2em]', suitStyle)}>{SUIT_GLYPH[card.suit]}</span>
+      </span>
+    )
+    return (
+      <div
+        className={cn(
+          s.w,
+          s.h,
+          s.r,
+          corners.pad,
+          'relative bg-cardface flex flex-col items-start justify-between select-none',
+          'shadow-sm shadow-black/10 dark:shadow-lg dark:shadow-black/40',
+          className,
+        )}
+      >
+        {index(false)}
+        {index(true)}
+      </div>
+    )
+  }
 
   // Tiny cards (showdown reveal) read better as a centred, compact index than
   // the spread top/bottom layout used at larger sizes.

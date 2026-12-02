@@ -102,7 +102,14 @@ export function HoleCard({
   const onPointerEnd = () => {
     const g = gesture.current
     gesture.current = null
-    if (!g?.moved) return
+    if (!g) return
+    if (!g.moved) {
+      // A tap, and it turns the card over. If it landed while a corner was
+      // still falling back, the press stopped that fall mid-air: drop what is
+      // left of it, or the card would show it again the next time it is down.
+      if (latest.current) show(null)
+      return
+    }
     swallowClick.current = true
     const p = latest.current
     if (!p) return
@@ -165,7 +172,7 @@ export function HoleCard({
           }}
         >
           <div style={{ backfaceVisibility: 'hidden' }} aria-hidden={!faceUp}>
-            <PlayingCard card={card} size={size} className={faceClassName} />
+            <PlayingCard card={card} size={size} layout="corners" className={faceClassName} />
           </div>
           <div
             className="absolute inset-0"
@@ -188,7 +195,12 @@ export function HoleCard({
                         clipPath: polygon(shape.flap),
                       }}
                     >
-                      <PlayingCard card={card} size={size} className="shadow-none dark:shadow-none" />
+                      <PlayingCard
+                        card={card}
+                        size={size}
+                        layout="corners"
+                        className="shadow-none dark:shadow-none"
+                      />
                     </div>
                   </div>
                 )}
@@ -234,14 +246,14 @@ function peelShape({ w, h, corner, to }: Peel) {
   const lifted = clipHalf(card, m, n, -1)
   const rest = clipHalf(card, m, n, 1)
 
-  // Face down, the face is the back mirrored. Its rank and suit run down its
-  // left edge, so it is mirrored whichever way puts that edge under the corner
-  // you hold: across the card for the right-hand corners, end over end for the
-  // left. Either way the first thing a peel shows is an index.
-  const fx = corner.x === w ? -1 : 1
-  const fy = corner.x === w ? 1 : -1
-  const tx = fx === -1 ? w : 0
-  const ty = fy === -1 ? h : 0
+  // Face down, the face is the back mirrored across the card, the way the
+  // flip turns it. The face is a printed card's (an index top-left, the same
+  // upside down bottom-right), so as with a real two-index card the top-right
+  // and bottom-left corners peel to an index and the other two to plain card.
+  const fx = -1
+  const fy = 1
+  const tx = w
+  const ty = 0
   const mirror = (q: Pt) => ({ x: fx * q.x + tx, y: fy * q.y + ty })
 
   // Reflection across the crease, after that mirror: two reflections, so the
