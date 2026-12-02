@@ -22,6 +22,25 @@ export function socketUrl(path: string): string {
   return `${ROOMS_URL!.replace(/^http/, 'ws')}${path}`
 }
 
+export const guestRooms = process.env.NEXT_PUBLIC_GUEST_ROOMS === '1'
+
+async function guestToken(): Promise<string | null> {
+  const key = 'pip.roomsGuestSecret'
+  const load = () => {
+    const saved = localStorage.getItem(key)
+    if (saved && /^guest:[a-f0-9]{64}$/.test(saved)) return saved
+    const bytes = crypto.getRandomValues(new Uint8Array(32))
+    const token = `guest:${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`
+    localStorage.setItem(key, token)
+    return token
+  }
+  try {
+    return navigator.locks ? await navigator.locks.request(key, load) : load()
+  } catch {
+    return null
+  }
+}
+
 const DEV_TOKEN_KEY = 'pip.roomsDevToken'
 
 /**
@@ -48,17 +67,18 @@ function devToken(): string | null {
   }
 }
 
-/** Whether a dev token is set, and whether it says member, so the screens can be tried locally. */
-export function devSignedIn(): boolean {
-  return devToken() !== null
+/** Standalone guests and local test players can use the room UI without a Supabase session. */
+export function localPlayerCanJoin(): boolean {
+  return guestRooms || devToken() !== null
 }
 
-export function devMember(): boolean {
-  return devToken()?.endsWith(':member') ?? false
+export function localPlayerCanHost(): boolean {
+  return guestRooms || (devToken()?.endsWith(':member') ?? false)
 }
 
 /** Your session, as the room server reads it. Null when signed out. */
 export async function sessionToken(): Promise<string | null> {
+  if (guestRooms) return guestToken()
   const dev = devToken()
   if (dev) return dev
   const sb = await getSupabase()

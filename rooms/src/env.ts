@@ -1,7 +1,9 @@
 // What the room server is given by Cloudflare: its Durable Object namespaces,
 // the plain settings, and the secrets (wrangler secret put).
 
-export interface Env {
+import type { RoomAuthEnv } from './auth'
+
+export interface Env extends RoomAuthEnv {
   ROOMS: DurableObjectNamespace
   QUEUES: DurableObjectNamespace
   /** One per account: their slow games, notification prefs and devices. */
@@ -10,13 +12,6 @@ export interface Env {
   PUBLIC_URL?: string
   /** Comma-separated origins allowed to open a socket or create a room. */
   ALLOWED_ORIGINS: string
-  SUPABASE_URL?: string
-  /** The public anon key, the same one the site is built with. */
-  SUPABASE_ANON_KEY?: string
-  /** Reads `memberships`, which no client can. Server-side only. */
-  SUPABASE_SERVICE_ROLE_KEY?: string
-  /** "1" accepts `dev:<user>:member` tokens. Local development only. */
-  DEV_AUTH?: string
   /** Cloudflare Realtime TURN key, for camera and mic. Optional. */
   TURN_KEY_ID?: string
   TURN_KEY_API_TOKEN?: string

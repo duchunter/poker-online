@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import { MiniTable } from '@/components/room/MiniTable'
-import { devSignedIn, roomsConfigured } from '@/lib/multiplayer/client'
+import { localPlayerCanJoin, roomsConfigured } from '@/lib/multiplayer/client'
 import { sound } from '@/lib/sound'
 import { cn } from '@/lib/utils'
 import { useRoom } from '@/store/room'
@@ -17,7 +17,7 @@ import { useSync } from '@/store/sync'
 
 export function YourGames({ delay = 0, className }: { delay?: number; className?: string }) {
   const router = useRouter()
-  const signedIn = useSync((s) => s.status === 'signed-in') || devSignedIn()
+  const signedIn = useSync((s) => s.status === 'signed-in') || localPlayerCanJoin()
   const on = roomsConfigured() && signedIn
   useSlowGamesLive(on)
   const games = useSlowGames((s) => s.games)

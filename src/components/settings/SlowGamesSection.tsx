@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react'
 import { ToggleRow } from '@/components/settings/ToggleRow'
 import {
-  devSignedIn,
+  localPlayerCanJoin,
   fetchNotifySettings,
   roomsConfigured,
   saveNotifyPrefs,
@@ -35,7 +35,7 @@ const fromClock = (value: string): number | null => {
 }
 
 export function SlowGamesSection() {
-  const signedIn = useSync((s) => s.status === 'signed-in') || devSignedIn()
+  const signedIn = useSync((s) => s.status === 'signed-in') || localPlayerCanJoin()
   if (!signedIn || !roomsConfigured()) return null
   return <SlowGamesSwitches />
 }

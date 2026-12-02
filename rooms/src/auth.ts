@@ -8,7 +8,18 @@
 // same pure function the client uses (`readEntitlement`).
 
 import { readEntitlement, type MembershipRow } from '@/lib/membership/entitlement'
-import type { Env } from './env'
+
+export interface RoomAuthEnv {
+  SUPABASE_URL?: string
+  /** The public anon key, the same one the site is built with. */
+  SUPABASE_ANON_KEY?: string
+  /** Reads `memberships`, which no client can. Server-side only. */
+  SUPABASE_SERVICE_ROLE_KEY?: string
+  /** "1" accepts `dev:<user>:member` tokens. Local development only. */
+  DEV_AUTH?: string
+  /** Standalone deployment where each browser can host under its own guest identity. */
+  GUEST_ROOMS?: string
+}
 
 /**
  * The account id behind a Supabase access token, or null.
@@ -17,7 +28,12 @@ import type { Env } from './env'
  * Functions make, so an expired or revoked session is refused. Once per
  * socket, never per message.
  */
-export async function identify(token: string, env: Env): Promise<string | null> {
+export async function identify(token: string, env: RoomAuthEnv): Promise<string | null> {
+  if (env.GUEST_ROOMS === '1' && /^guest:[a-f0-9]{64}$/.test(token)) {
+    // Only the digest is visible to other seats. The browser keeps the bearer secret.
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))
+    return `guest-${Array.from(new Uint8Array(hash, 0, 16), (b) => b.toString(16).padStart(2, '0')).join('')}`
+  }
   if (env.DEV_AUTH === '1' && token.startsWith('dev:')) {
     const id = token.split(':')[1]
     return id && /^[\w-]{1,40}$/.test(id) ? `dev-${id}` : null
@@ -31,7 +47,8 @@ export async function identify(token: string, env: Env): Promise<string | null> 
   return typeof user.id === 'string' ? user.id : null
 }
 
-export async function isMember(userId: string, token: string, env: Env): Promise<boolean> {
+export async function isMember(userId: string, token: string, env: RoomAuthEnv): Promise<boolean> {
+  if (env.GUEST_ROOMS === '1' && userId.startsWith('guest-')) return true
   if (env.DEV_AUTH === '1' && userId.startsWith('dev-')) return token.endsWith(':member')
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return false
   const url = `${env.SUPABASE_URL}/rest/v1/memberships?user_id=eq.${encodeURIComponent(userId)}&select=user_id,status,current_period_end,cancel_at_period_end,source`

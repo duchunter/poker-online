@@ -16,14 +16,18 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Loader2, Spade, Users } from 'lucide-react'
 import { PageShell } from '@/components/PageShell'
-import { AvatarEditor } from '@/components/profile/AvatarEditor'
+import { MakePlayer } from './MakePlayer'
 import { HeroTable, riseDelay } from '@/components/marketing/HeroTable'
 import { PlayButton } from '@/components/marketing/PlayButton'
 import { AccountDialog, type AccountMode } from '@/components/settings/AccountDialog'
 import { venueById } from '@/config/venues'
-import { AVATAR_BG_SWATCHES, freshSeed, type AvatarSpec } from '@/lib/avatar'
 import { normaliseRoomCode } from '@/lib/multiplayer/code'
-import { devSignedIn, peekRoom, roomsConfigured, type RoomPeek } from '@/lib/multiplayer/client'
+import {
+  localPlayerCanJoin,
+  peekRoom,
+  roomsConfigured,
+  type RoomPeek,
+} from '@/lib/multiplayer/client'
 import type { ServerError } from '@/lib/multiplayer/protocol'
 import { appSupports, inApp } from '@/lib/nativeApp'
 import { sound } from '@/lib/sound'
@@ -151,7 +155,7 @@ function JoinGate({ code }: { code: string }) {
   const toMultiplayer = useToMultiplayer()
   const money = useMoney()
   const spendable = useSpendableRoll()
-  const signedIn = useSync((s) => s.status === 'signed-in') || devSignedIn()
+  const signedIn = useSync((s) => s.status === 'signed-in') || localPlayerCanJoin()
   const ready = useSync((s) => s.ready)
   const hasPlayer = useProfile((s) => s.created && Boolean(s.avatar))
   const enter = useRoom((s) => s.enter)
@@ -326,51 +330,6 @@ function JoinGate({ code }: { code: string }) {
         }}
       />
     </PageShell>
-  )
-}
-
-/**
- * Somebody opening an invite with no player on this device makes one here, the
- * same face and name as the welcome flow's first step, and stays on the room.
- * The account comes next, on the same screen.
- */
-function MakePlayer({ onSignIn }: { onSignIn: (() => void) | null }) {
-  const createProfile = useProfile((s) => s.createProfile)
-  const [spec, setSpec] = useState<AvatarSpec>(() => ({
-    seed: freshSeed(),
-    backgroundColor: AVATAR_BG_SWATCHES[1],
-  }))
-  const [name, setName] = useState('')
-
-  const make = () => {
-    if (!name.trim()) return
-    sound.play('call')
-    createProfile(name, spec)
-  }
-
-  return (
-    <>
-      <div className="w-full rounded-3xl border border-foreground/10 bg-foreground/[0.02] p-5">
-        <p className="mb-4 font-semibold">Make your player</p>
-        <AvatarEditor
-          spec={spec}
-          name={name}
-          onSpecChange={setSpec}
-          onNameChange={setName}
-          onSubmit={make}
-          avatarSize={96}
-          compact
-        />
-      </div>
-      <button type="button" onClick={make} disabled={!name.trim()} className={primaryButton}>
-        Next
-      </button>
-      {onSignIn && (
-        <button type="button" onClick={onSignIn} className={quietButton}>
-          Already have an account? Sign in
-        </button>
-      )}
-    </>
   )
 }
 

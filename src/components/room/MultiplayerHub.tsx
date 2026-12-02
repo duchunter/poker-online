@@ -27,7 +27,14 @@ import { membershipFor } from '@/config/membership'
 import { VENUES, type Venue } from '@/config/venues'
 import { DEFAULT_ROOM_SEATS, DEFAULT_SETTINGS, type RoomSettings } from '@/lib/multiplayer/room'
 import { CODE_ALPHABET, CODE_LENGTH, normaliseRoomCode } from '@/lib/multiplayer/code'
-import { createRoom, devMember, devSignedIn, roomsConfigured } from '@/lib/multiplayer/client'
+import { MakePlayer } from './MakePlayer'
+import {
+  createRoom,
+  guestRooms,
+  localPlayerCanHost,
+  localPlayerCanJoin,
+  roomsConfigured,
+} from '@/lib/multiplayer/client'
 import { sound } from '@/lib/sound'
 import { useHydrated } from '@/lib/useHydrated'
 import { useMoney } from '@/lib/useMoney'
@@ -58,9 +65,10 @@ export function MultiplayerHub() {
   const hydrated = useHydrated()
   const router = useRouter()
   const money = useMoney()
-  const member = useEntitlement() || devMember()
+  const member = useEntitlement() || localPlayerCanHost()
+  const hasPlayer = useProfile((s) => s.created && Boolean(s.avatar))
   const spendable = useSpendableRoll()
-  const signedIn = useSync((s) => s.status === 'signed-in') || devSignedIn()
+  const signedIn = useSync((s) => s.status === 'signed-in') || localPlayerCanJoin()
   const queue = useQueue()
   const [accountOpen, setAccountOpen] = useState(false)
   const [accountMode, setAccountMode] = useState<'signin' | 'signup'>('signup')
@@ -94,6 +102,16 @@ export function MultiplayerHub() {
         <p className="py-16 text-center text-muted-foreground">
           Multiplayer isn’t switched on in this version.
         </p>
+      </PageShell>
+    )
+  }
+
+  if (guestRooms && !hasPlayer) {
+    return (
+      <PageShell leading="back">
+        <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-6 py-10">
+          <MakePlayer onSignIn={null} />
+        </div>
       </PageShell>
     )
   }

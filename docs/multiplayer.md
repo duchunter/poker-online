@@ -6,6 +6,11 @@
 > hides every multiplayer surface in a build without `NEXT_PUBLIC_ROOMS_URL`. The plan and the
 > rulings are `cto/drafts/build-multiplayer.md`.
 
+On the standalone VPS deployment, the site sets `NEXT_PUBLIC_ROOMS_URL=https://rooms.vnyuh.com`
+and `NEXT_PUBLIC_GUEST_ROOMS=1`. The room service sets `GUEST_ROOMS=1` and allows the origin
+`https://poker.vnyuh.com`. Each browser keeps a private guest credential and can host or join
+with a local player name. Clearing site data creates a new identity.
+
 There are two ways to a table with people at it:
 
 - **Private rooms.** A member opens a room at a ladder stake and gets a six-character code.
