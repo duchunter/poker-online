@@ -2,12 +2,12 @@
 
 // The standings at a multiplayer table: everybody ranked by chips, the players
 // knocked out below in the place they finished. Opened from the trophy in the
-// table's bar, and shown again under the end card.
+// table's bar or by holding Tab, and shown again under the end card.
 //
 // It is the felt read as a list, so it shows nothing the table can't already
 // see: no Roll, no rank outside this game (docs/multiplayer.md).
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Trophy } from 'lucide-react'
 import { AppBarAction } from '@/components/AppBar'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
@@ -104,13 +104,65 @@ export function StandingsList({
   )
 }
 
+/** Somewhere Tab is for moving between fields, like the raise amount. */
+function typing(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+  )
+}
+
 export function StandingsButton({ view, hand }: { view: RoomView; hand?: RoomView['hand'] }) {
   const [open, setOpen] = useState(false)
   const left = view.players.filter((p) => p.place === null).length
+
+  // Hold Tab to look, let go to put it away, the way a scoreboard works in a
+  // game. Opened by the button, it stays until closed; letting go of Tab only
+  // closes what holding it opened.
+  const held = useRef(false)
+  const isOpen = useRef(open)
+  isOpen.current = open
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return
+      if (held.current) {
+        // Key repeat, or Tab inside the open list: keep focus where it is.
+        e.preventDefault()
+        return
+      }
+      // Already open from the button: Tab moves round it as usual.
+      if (e.repeat || typing(e.target) || isOpen.current) return
+      e.preventDefault()
+      held.current = true
+      setOpen(true)
+    }
+    const up = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !held.current) return
+      e.preventDefault()
+      held.current = false
+      setOpen(false)
+    }
+    // Switching windows mid-hold never sends the keyup.
+    const lost = () => {
+      if (!held.current) return
+      held.current = false
+      setOpen(false)
+    }
+    // Capture, so the open dialog's own focus trap never sees the Tab first.
+    window.addEventListener('keydown', down, true)
+    window.addEventListener('keyup', up, true)
+    window.addEventListener('blur', lost)
+    return () => {
+      window.removeEventListener('keydown', down, true)
+      window.removeEventListener('keyup', up, true)
+      window.removeEventListener('blur', lost)
+    }
+  }, [])
+
   return (
     <>
       <AppBarAction
-        label="Standings"
+        label="Standings (hold Tab)"
         onClick={() => {
           sound.play('tap')
           setOpen(true)
@@ -118,7 +170,13 @@ export function StandingsButton({ view, hand }: { view: RoomView; hand?: RoomVie
       >
         <Trophy className="size-4" />
       </AppBarAction>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) held.current = false
+          setOpen(next)
+        }}
+      >
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>Standings</DialogTitle>

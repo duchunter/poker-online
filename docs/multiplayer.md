@@ -252,7 +252,8 @@ moving to the rail (they leave and come back with **Just watch**).
 
 ## Standings (2026-12-03)
 
-The trophy in a table's bar opens **Standings**: every seat ranked by chips, level stacks
+The trophy in a table's bar opens **Standings**, and so does **holding Tab** on a keyboard (let
+go and it closes; Tab in the raise box is left alone). It ranks every seat by chips, level stacks
 sharing a rank (`=2`), with a bar for each player's share of the chips in play. Players knocked
 out sit below, in the place they finished. The end card shows the same list as the final
 standings.
