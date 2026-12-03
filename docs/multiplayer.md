@@ -250,6 +250,21 @@ the lobby, or once it is dealt. Quick match and slow games can't be watched (`ca
 Not yet: reporting or blocking a watcher (the host's Remove covers abuse), and a seated player
 moving to the rail (they leave and come back with **Just watch**).
 
+## Standings (2026-12-03)
+
+The trophy in a table's bar opens **Standings**: every seat ranked by chips, level stacks
+sharing a rank (`=2`), with a bar for each player's share of the chips in play. Players knocked
+out sit below, in the place they finished. The end card shows the same list as the final
+standings.
+
+- **The ranking** is `standings()` in `src/lib/multiplayer/standings.ts` (pure, tested in
+  `tests/multiplayerStandings.test.ts`). Mid-hand it uses each seat's chips as they began the
+  hand; once a hand settles, the hand's paid-out stacks.
+- **It needs nothing new from the server.** Stacks and places are already in every view, so it
+  shows nothing the felt doesn't. It is this table only: still no Roll and no rank between
+  players outside the game (the 2026-10-06 ruling).
+- Players, watchers and slow games all get it.
+
 ## Reporting, blocking and muting (2026-10-11)
 
 For App Store guideline 1.2, and because people deserve them. Tap any person at a private

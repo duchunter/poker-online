@@ -225,7 +225,7 @@ export const FELT_COMPACT_RING: FeltGeometry = {
   spanPerSeat: 20,
   // Short of the middle: the seats down the sides are level with the board,
   // and a bet reaching further in landed on its end cards.
-  betReach: 0.27,
+  betReach: 0.33,
   railAspect: 0.71,
   boardScale: 0.72,
   focus: { left: '50%', top: '62%' },

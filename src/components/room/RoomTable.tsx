@@ -57,6 +57,7 @@ import { PlayerSheet } from './PlayerSheet'
 import { PreActions } from './PreActions'
 import { RailButton } from './Rail'
 import { RoomRulesDialog } from './RoomSettings'
+import { StandingsButton, StandingsList } from './Standings'
 import { TurnClock } from './TurnClock'
 import { TurnCountdown } from './TurnCountdown'
 import { useCatchUp } from './useCatchUp'
@@ -367,6 +368,7 @@ export function RoomTable({
                     <SlidersHorizontal className="size-4" />
                   </AppBarAction>
                 )}
+                <StandingsButton view={view} hand={hand} />
                 {helpButton}
               </>
             }
@@ -558,7 +560,9 @@ export function RoomTable({
                 }
                 leaveLabel={slow ? 'Done' : 'Back to multiplayer'}
                 onLeave={onLeave}
-              />
+              >
+                <StandingsList view={view} className="w-full max-w-sm text-left" />
+              </EndCard>
             )}
           </AnimatePresence>
 
@@ -710,12 +714,15 @@ function EndCard({
   prize,
   leaveLabel,
   onLeave,
+  children,
 }: {
   won: boolean
   place: number | null
   prize: number
   leaveLabel: string
   onLeave: () => void
+  /** The final standings, under the result. */
+  children?: React.ReactNode
 }) {
   const money = useMoney()
   return (
@@ -750,6 +757,7 @@ function EndCard({
                 : 'Out of the game'}
           </p>
         </motion.div>
+        {children}
         <div className="flex flex-col items-center gap-3">
           <button
             onClick={onLeave}
