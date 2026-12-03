@@ -30,7 +30,8 @@ Both are the same sit-and-go as the ladder:
 
 - everyone buys in for the same stack;
 - the blinds rise on the venue's schedule;
-- the last player with chips wins buy-in × seats, bots included.
+- the last player with chips wins buy-in × seats, bots included (plus every buy-in taken,
+  where a private room allows them: see [Buy-ins](#buy-ins-2026-12-03)).
 
 The buy-in comes out of the Roll and the prize goes into it (ruled 2026-10-06). Nobody at a
 table ever sees another player's Roll or rank.
@@ -254,7 +255,9 @@ moving to the rail (they leave and come back with **Just watch**).
 
 The trophy in a table's bar opens **Standings**, and so does **holding Tab** on a keyboard (let
 go and it closes; Tab in the raise box is left alone). It ranks every seat by chips, level stacks
-sharing a rank (`=2`), with a bar for each player's share of the chips in play. Players knocked
+sharing a rank (`=2`), with a bar for each player's share of the chips in play. At a room with
+buy-ins it ranks by **net result** instead (chips less the chips every buy-in after the first
+bought), and each row shows its buy-ins (`2 buy-ins`). Players knocked
 out sit below, in the place they finished. The end card shows the same list as the final
 standings.
 
@@ -265,6 +268,31 @@ standings.
   shows nothing the felt doesn't. It is this table only: still no Roll and no rank between
   players outside the game (the 2026-10-06 ruling).
 - Players, watchers and slow games all get it.
+
+## Buy-ins (2026-12-03)
+
+A private live room's host can let a busted player buy back in: **Buy-ins after a bust** in the
+room's rules, Off (the default), 1, 2, 3 or No limit. Not slow games (a decision would take hours)
+and not quick match (no host). Rooms stored before it count as Off.
+
+- **Busting** (`settle` in `room.ts`): a person under the cap who is still at the table is not
+  placed. They get `rebuyUntil`, 20 s (`REBUY_MS`), and the **Buy back in?** popup
+  (`RebuyDialog`): **Buy back in** for the starting stack (at the room's depth), or **I'm out**.
+  Bots, players who left and players at the cap are placed at once, as before, below anybody
+  deciding.
+- **The table doesn't stop for it** while two or more have chips: the next hand is dealt without
+  them, and a buy-in deals them in from the hand after. With one player left it waits
+  (`dueKind: 'rebuy'`, everybody else sees "Waiting for … to buy back in") instead of ending.
+- **No is the default.** Running out of time, **I'm out**, leaving or being removed places them
+  below everybody still in. The game ends once one player has chips and nobody is deciding.
+- **The chips:** every buy-in adds one buy-in to the prize; the last player standing still takes
+  all of it. The ledger charges each one once (`paid` grows to buy-in × (1 + rebuys)). The button
+  is off when the Roll can't cover it; a game for fun takes buy-ins free.
+- **The view** carries each seat's `rebuys` and `rebuyUntil`, and `buyInChips` for the net ranking.
+  The peek carries `rebuys`, so the join screen says "up to 2 buy-ins".
+
+Tested in `tests/multiplayerRebuy.test.ts`. Needs `pnpm rooms:deploy`: the server runs the
+reducer.
 
 ## Reporting, blocking and muting (2026-10-11)
 
@@ -382,6 +410,9 @@ Two browsers, or a phone and a laptop. One should be a member and the other a fr
       survives a reload. The game's end still shows the end card.
 - [ ] Play to the end. The winner's Roll gains the prize once; a refresh on the end card does
       not pay twice.
+- [ ] A room with **Buy-ins after a bust** at 1: bust heads-up. The other player sees "Waiting
+      for … to buy back in"; **Buy back in** takes one buy-in from the Roll once (refresh to
+      check) and deals on. Bust again: the game ends. Standings show `2 buy-ins`, ranked by net.
 - [ ] A third account opens a dealt private room's link: **Go to the table** puts them on the
       rail. They see no hole cards before a showdown, no action bar, and no camera or mic.
       Everybody at the table sees the eye with 1 and their name.

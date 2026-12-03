@@ -62,6 +62,10 @@ interface RoomStore {
   setPre: (pre: { kind: PreKind; amount?: number } | null) => void
   /** You have watched a slow game up to now. */
   markSeen: () => void
+  /** Busted in a room with buy-ins: buy back in. */
+  rebuy: () => void
+  /** Busted in a room with buy-ins: no buy-in, you're out. */
+  declineRebuy: () => void
   start: () => void
   addBots: (count: number) => void
   removeBot: (id: string) => void
@@ -361,6 +365,8 @@ export const useRoom = create<RoomStore>((set, get) => {
       send({ t: 'pre', pre })
     },
     markSeen: () => send({ t: 'seen' }),
+    rebuy: () => send({ t: 'rebuy' }),
+    declineRebuy: () => send({ t: 'no-rebuy' }),
     start: () => send({ t: 'start' }),
     addBots: (count) => send({ t: 'bots', count }),
     removeBot: (id) => send({ t: 'unbot', id }),

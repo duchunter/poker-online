@@ -29,6 +29,10 @@ export interface SeatView {
   /** Out after the hand in progress. */
   standing: boolean
   place: number | null
+  /** Buy-ins taken after the first. */
+  rebuys: number
+  /** Busted and deciding whether to buy back in, until this server time. */
+  rebuyUntil: number | null
   /** Slow games: their quiet hours, so the table can show them asleep. */
   quiet?: Quiet
 }
@@ -49,6 +53,8 @@ export interface RoomView {
   isHost: boolean
   venueId: string
   buyIn: number
+  /** The chips one buy-in gets, for ranking players who have bought back in. */
+  buyInChips: number
   smallBlind: number
   bigBlind: number
   blindLevel: number
@@ -119,6 +125,8 @@ export function viewFor(
     isHost: me !== undefined && state.hostUserId === me.userId,
     venueId: state.venueId,
     buyIn: state.buyIn,
+    // As `buyInChips` in room.ts, kept inline so the view needs only its types.
+    buyInChips: state.startingStack * state.settings.depth,
     smallBlind: hand?.smallBlind ?? state.smallBlind,
     bigBlind: hand?.bigBlind ?? state.bigBlind,
     blindLevel: state.blindLevel,
@@ -147,6 +155,8 @@ export function viewFor(
       left: p.left,
       standing: p.standing === true,
       place: p.place,
+      rebuys: p.rebuys ?? 0,
+      rebuyUntil: p.rebuyUntil ?? null,
       ...(state.kind === 'slow' && p.quiet ? { quiet: p.quiet } : {}),
     })),
     hand: hand ? redactHand(hand, me?.id ?? null) : null,

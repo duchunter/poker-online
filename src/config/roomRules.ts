@@ -9,6 +9,7 @@
 import {
   type BlindSpeed,
   type LeavingRule,
+  type RebuyCap,
   ROOM_SEATS,
   type RoomSettings,
 } from '@/lib/multiplayer/room'
@@ -47,6 +48,21 @@ export const LEAVING_CHOICES: Options<LeavingRule> = [
   ['keep-seat', 'Keep their seat'],
   ['out', 'They’re out'],
 ]
+
+/** Buy-ins after the first a busted player may take. Live private rooms only. */
+export const REBUY_CHOICES: Options<RebuyCap> = [
+  [0, 'Off'],
+  [1, '1'],
+  [2, '2'],
+  [3, '3'],
+  ['unlimited', 'No limit'],
+]
+
+/** A room's buy-in rule in a few words, where it's on: "up to 2 buy-ins". */
+export function rebuyLabel(cap: RebuyCap): string {
+  if (cap === 'unlimited') return 'buy-ins, no limit'
+  return `up to ${cap} buy-in${cap === 1 ? '' : 's'}`
+}
 
 // --- slow games ---------------------------------------------------------------
 

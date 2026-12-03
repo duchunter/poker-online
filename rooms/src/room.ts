@@ -25,11 +25,13 @@ import {
   configure,
   DEFAULT_SETTINGS,
   createRoom,
+  declineRebuy,
   disconnect,
   join,
   kick,
   leave,
   markSeen,
+  rebuy,
   removeBot,
   roomVenue,
   setPre,
@@ -227,6 +229,7 @@ export class PokerRoom extends DurableObject<Env> {
           maxSeats: room.maxSeats,
           host: host?.name ?? null,
           forRoll: room.settings.forRoll,
+          rebuys: room.settings.rebuys ?? 0,
           spectators: spectatorsAllowed(room),
           watching: this.watchers().length,
           ...(room.kind === 'slow'
@@ -460,6 +463,10 @@ export class PokerRoom extends DurableObject<Env> {
         return this.apply(ws, removeBot(room, userId, msg.id))
       case 'configure':
         return this.apply(ws, configure(room, userId, msg.settings))
+      case 'rebuy':
+        return this.apply(ws, rebuy(room, userId, now))
+      case 'no-rebuy':
+        return this.apply(ws, declineRebuy(room, userId, now))
       case 'kick': {
         const target = room.players.find((p) => p.id === msg.id)?.userId
         const result = kick(room, userId, msg.id, now)

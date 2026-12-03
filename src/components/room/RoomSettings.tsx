@@ -17,6 +17,7 @@ import {
   LEAVING_CHOICES,
   MOVE_CHOICES,
   PACE_CHOICES,
+  REBUY_CHOICES,
   SEAT_CHOICES,
   SLOW_SEAT_CHOICES,
   TURN_CHOICES,
@@ -27,6 +28,7 @@ import {
   DEFAULT_ROOM_SEATS,
   type BlindSpeed,
   type LeavingRule,
+  type RebuyCap,
   type RoomSettings,
 } from '@/lib/multiplayer/room'
 import { DEFAULT_ENDING, DEFAULT_MOVE_HOURS, type SlowEnding } from '@/lib/multiplayer/slow'
@@ -67,8 +69,10 @@ export function RoomRulesDialog({
 /** Live and slow rooms take different seats; switching pace starts from that pace's defaults. */
 export function settingsForPace(settings: RoomSettings, pace: Pace): RoomSettings {
   if (pace === 'slow') {
+    // A slow game has no buy-ins: deciding on one would take hours.
+    const { rebuys: _r, ...rest } = settings
     return {
-      ...settings,
+      ...rest,
       seats: Math.min(settings.seats, 4) === settings.seats ? settings.seats : 2,
       moveHours: settings.moveHours ?? DEFAULT_MOVE_HOURS,
       ending: settings.ending ?? DEFAULT_ENDING,
@@ -253,6 +257,14 @@ export function SettingsList({
               value={settings.leaving}
               options={LEAVING_CHOICES}
               onPick={(leaving) => set({ leaving })}
+              editable={editable}
+            />
+          </Row>
+          <Row label="Buy-ins after a bust">
+            <Choice<RebuyCap>
+              value={settings.rebuys ?? 0}
+              options={REBUY_CHOICES}
+              onPick={(rebuys) => set({ rebuys })}
               editable={editable}
             />
           </Row>

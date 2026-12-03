@@ -55,6 +55,7 @@ import {
 } from './live'
 import { PlayerSheet } from './PlayerSheet'
 import { PreActions } from './PreActions'
+import { RebuyDialog } from './RebuyDialog'
 import { RailButton } from './Rail'
 import { RoomRulesDialog } from './RoomSettings'
 import { StandingsButton, StandingsList } from './Standings'
@@ -87,6 +88,8 @@ export function RoomTable({
   const hand = catchUp.frame?.hand ?? view.hand!
   const handIndex = catchUp.frame?.index ?? view.handIndex
   const act = useRoom((s) => s.act)
+  const rebuy = useRoom((s) => s.rebuy)
+  const declineRebuy = useRoom((s) => s.declineRebuy)
   const setPre = useRoom((s) => s.setPre)
   const pending = useRoom((s) => s.pending)
   const connection = useRoom((s) => s.connection)
@@ -189,6 +192,15 @@ export function RoomTable({
   // then a popup asks whether to stay and watch or leave the table.
   const seeingBust = settled && hero !== undefined
   const askOut = out && !finished && !watching && !catching && !seeingBust
+  // Busted at a table with buy-ins: asked at once if the table is waiting on
+  // you, otherwise once the next hand is dealt, as the knocked-out popup is.
+  const deciding = me?.rebuyUntil != null && !finished && !catching
+  const askRebuy = deciding && (!seeingBust || view.dueKind === 'rebuy')
+  // Everybody else, while the table waits on somebody's buy-in.
+  const waitingOn =
+    view.dueKind === 'rebuy' && !finished
+      ? view.players.filter((p) => p.rebuyUntil !== null && p.id !== view.you)
+      : []
   // Who is talking and who is on camera, drawn in the seat. A seat with
   // neither keeps the table's own avatar (FeltSeat draws it when `face` is
   // undefined), so the room looks like the ladder until somebody turns
@@ -533,18 +545,35 @@ export function RoomTable({
           </div>
 
           <AnimatePresence>
-            {result && !showEnd && !askOut && (
+            {waitingOn.length > 0 && !askRebuy ? (
               <motion.div
-                key={`r-${handIndex}`}
+                key="rebuy-wait"
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 20 }}
                 className="pointer-events-none absolute inset-x-0 top-[54%] z-30 flex justify-center px-3"
               >
                 <span className="rounded-3xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-2xl">
-                  {result}
+                  Waiting for {waitingOn.map((p) => p.name).join(' and ')} to buy back in…
                 </span>
               </motion.div>
+            ) : (
+              result &&
+              !showEnd &&
+              !askOut &&
+              !askRebuy && (
+                <motion.div
+                  key={`r-${handIndex}`}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 20 }}
+                  className="pointer-events-none absolute inset-x-0 top-[54%] z-30 flex justify-center px-3"
+                >
+                  <span className="rounded-3xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-2xl">
+                    {result}
+                  </span>
+                </motion.div>
+              )
             )}
             {showEnd && me && (
               <EndCard
@@ -565,6 +594,25 @@ export function RoomTable({
               </EndCard>
             )}
           </AnimatePresence>
+
+          {me && me.rebuyUntil !== null && (
+            <RebuyDialog
+              open={askRebuy}
+              until={me.rebuyUntil - clockOffset}
+              chips={view.buyInChips}
+              buyIn={view.buyIn}
+              forRoll={view.settings.forRoll}
+              cap={view.settings.rebuys ?? 0}
+              taken={me.rebuys}
+              onRebuy={rebuy}
+              onDecline={() => {
+                // Saying no already answers the knocked-out popup: stay and watch.
+                writeFlag(outKey)
+                setWatching(true)
+                declineRebuy()
+              }}
+            />
+          )}
 
           <Dialog
             open={askOut}

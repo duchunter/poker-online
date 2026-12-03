@@ -8,7 +8,7 @@
 
 import type { AvatarSpec } from '@/lib/avatar'
 import type { Action, ActionType } from '@/lib/poker/engine'
-import type { RoomSettings } from './room'
+import { REBUY_CAPS, type RebuyCap, type RoomSettings } from './room'
 import {
   ENDING_HANDS,
   MOVE_HOURS,
@@ -71,6 +71,10 @@ export type ClientMessage =
   | { t: 'spectators'; allow: boolean }
   /** The host removes somebody watching, for good. */
   | { t: 'unwatch'; id: string }
+  /** Busted in a room with buy-ins: buy back in for the starting stack. */
+  | { t: 'rebuy' }
+  /** Busted in a room with buy-ins: no buy-in, you are out. */
+  | { t: 'no-rebuy' }
   | { t: 'ping' }
 
 export type ServerError =
@@ -256,6 +260,10 @@ function parseSettings(v: unknown): Partial<RoomSettings> | null {
     if (typeof v.forRoll !== 'boolean') return null
     out.forRoll = v.forRoll
   }
+  if ('rebuys' in v) {
+    if (!REBUY_CAPS.includes(v.rebuys as RebuyCap)) return null
+    out.rebuys = v.rebuys as RebuyCap
+  }
   if ('moveHours' in v) {
     if (!MOVE_HOURS.includes(v.moveHours as MoveHours)) return null
     out.moveHours = v.moveHours as MoveHours
@@ -295,6 +303,8 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
     case 'start':
     case 'leave':
     case 'seen':
+    case 'rebuy':
+    case 'no-rebuy':
     case 'ping':
       return { t: m.t }
     case 'bots':

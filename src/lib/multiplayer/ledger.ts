@@ -3,7 +3,7 @@
 // **Rooms pay into the Roll** (Will, 2026-10-06), and the Roll lives on this
 // device, so the device keeps the books: the buy-in comes out the first time it
 // sees you dealt in, and the prize goes in the first time it sees you finish
-// first. Keyed by the game rather than the visit, so a refresh, a reconnect or
+// first. Each buy-in after a bust comes out the first time it is seen. Keyed by the game rather than the visit, so a refresh, a reconnect or
 // a second look at the end card never charges or pays twice.
 //
 // Nobody else can see this number or be shown it. Editing it gets you chips no
@@ -13,6 +13,7 @@
 import type { RoomView } from './view'
 
 export interface LedgerEntry {
+  /** Everything taken for this game: the buy-in, and one more for each buy-in after a bust. */
   paid: number
   /** The prize has been paid, or the game ended without one. */
   settled: boolean
@@ -37,8 +38,9 @@ export function gameKey(view: RoomView): string | null {
 /**
  * The Roll movement this view calls for, and the books after it.
  *
- * `delta` is negative on the deal (the buy-in) and positive at the end for the
- * winner (the prize). Zero for everybody else, and on every later call.
+ * `delta` is negative on the deal (the buy-in) and on each buy-in after a bust,
+ * and positive at the end for the winner (the prize). Zero for everybody else,
+ * and on every later call.
  */
 export function settle(
   ledger: Ledger,
@@ -58,9 +60,14 @@ export function settle(
   }
   let delta = 0
   let entry = kept[key]
+  // What this game has cost you by now: the buy-in, and every buy-in since.
+  const owed = view.buyIn * (1 + (me.rebuys ?? 0))
   if (!entry) {
-    entry = { paid: view.buyIn, settled: false, at: now }
-    delta -= view.buyIn
+    entry = { paid: owed, settled: false, at: now }
+    delta -= owed
+  } else if (entry.paid < owed && !entry.settled) {
+    delta -= owed - entry.paid
+    entry = { ...entry, paid: owed }
   }
   let won = false
   if (view.phase === 'finished' && !entry.settled) {

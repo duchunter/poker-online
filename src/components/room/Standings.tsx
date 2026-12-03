@@ -1,7 +1,8 @@
 'use client'
 
-// The standings at a multiplayer table: everybody ranked by chips, the players
-// knocked out below in the place they finished. Opened from the trophy in the
+// The standings at a multiplayer table: everybody ranked by chips (by net
+// result, at a room with buy-ins), the players knocked out below in the place
+// they finished. Opened from the trophy in the
 // table's bar or by holding Tab, and shown again under the end card.
 //
 // It is the felt read as a list, so it shows nothing the table can't already
@@ -38,9 +39,14 @@ export function StandingsList({
   hand?: RoomView['hand']
   className?: string
 }) {
-  const rows = useMemo(() => standings(view.players, liveChips(hand)), [view.players, hand])
+  const rows = useMemo(
+    () => standings(view.players, liveChips(hand), view.buyInChips),
+    [view.players, hand, view.buyInChips],
+  )
   const seats = new Map(view.players.map((p) => [p.id, p]))
   const finished = view.phase === 'finished'
+  // Every row says how many buy-ins it has taken once the room allows more than one.
+  const buyIns = (view.settings.rebuys ?? 0) !== 0
 
   return (
     <ol className={cn('flex flex-col gap-1', className)}>
@@ -77,6 +83,18 @@ export function StandingsList({
                 {!r.out && !seat.bot && seat.left && (
                   <span className="shrink-0 text-3xs text-muted-foreground">Left</span>
                 )}
+                {buyIns && (
+                  <span
+                    className={cn(
+                      'shrink-0 rounded px-1 text-3xs font-semibold tabular-nums',
+                      r.rebuys > 0
+                        ? 'bg-primary/15 text-primary'
+                        : 'bg-foreground/[0.08] text-muted-foreground',
+                    )}
+                  >
+                    {r.rebuys + 1} buy-in{r.rebuys > 0 ? 's' : ''}
+                  </span>
+                )}
               </div>
               {!r.out && (
                 // Share of the chips in play: who is running the table at a glance.
@@ -90,7 +108,9 @@ export function StandingsList({
             </div>
             <span className="shrink-0 text-right text-sm tabular-nums text-muted-foreground">
               {!r.out
-                ? r.chips.toLocaleString()
+                ? seat.rebuyUntil !== null
+                  ? 'Deciding'
+                  : r.chips.toLocaleString()
                 : !finished
                   ? `Out ${ordinal(r.rank)}`
                   : r.rank === 1
@@ -184,7 +204,9 @@ export function StandingsButton({ view, hand }: { view: RoomView; hand?: RoomVie
           <p className="text-sm text-muted-foreground tabular-nums">
             {view.phase === 'finished'
               ? 'Final standings.'
-              : `${left} of ${view.players.length} still in · hand ${view.handIndex}`}
+              : `${left} of ${view.players.length} still in · hand ${view.handIndex}${
+                  (view.settings.rebuys ?? 0) !== 0 ? ' · ranked by chips less buy-ins' : ''
+                }`}
           </p>
           <StandingsList view={view} hand={hand} className="max-h-[60vh] overflow-y-auto" />
         </DialogContent>

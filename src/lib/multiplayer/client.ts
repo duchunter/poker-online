@@ -7,7 +7,7 @@
 import { getSupabase } from '@/lib/sync/client'
 import type { AvatarSpec } from '@/lib/avatar'
 import type { PlayPrefs } from './notices'
-import type { RoomKind, RoomSettings } from './room'
+import type { RebuyCap, RoomKind, RoomSettings } from './room'
 import type { SlowCard } from './slowCard'
 import type { MoveHours, SlowEnding } from './slow'
 
@@ -129,6 +129,8 @@ export interface RoomPeek {
   host: string | null
   /** False for a game for fun: no buy-in, no prize. */
   forRoll?: boolean
+  /** Buy-ins allowed after the first. Absent from an older server, which means none. */
+  rebuys?: RebuyCap
   /** Slow games only. */
   moveHours?: MoveHours
   ending?: SlowEnding

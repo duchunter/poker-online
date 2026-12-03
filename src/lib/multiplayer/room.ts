@@ -16,6 +16,11 @@
 // with chips takes the prize. The prize is the buy-in times the seats dealt
 // in, bots included, exactly as a ladder table's is.
 //
+// A private live room can allow buy-ins (`settings.rebuys`): a person who busts
+// has `REBUY_MS` to buy back in for the starting stack, up to the host's cap.
+// Until they decide they are not placed, and the game does not end while
+// anybody is still deciding. Every buy-in adds one buy-in to the prize.
+//
 // Time comes in as `now` and leaves as `dueAt`: every transition says when the
 // next thing happens (a turn running out, a bot thinking, the next deal) and
 // the server sets one alarm for it. See `tick`.
@@ -89,6 +94,17 @@ export const SLOW_IDLE_EXPIRE_MS = 3 * 24 * 60 * 60 * 1000
 export const SLOW_FINISHED_EXPIRE_MS = 7 * 24 * 60 * 60 * 1000
 /** Finished hands a slow game keeps, for the catch-up. */
 export const SLOW_HISTORY = 10
+/** How long somebody who has just busted has to buy back in. */
+export const REBUY_MS = 20_000
+/** The next deal after a buy-in the table was waiting on. */
+export const REBUY_DEAL_MS = 1_500
+
+/**
+ * Buy-ins each player may take after the first, as the host sets them. 0 is
+ * off: a bust is the end, as in any sit-and-go.
+ */
+export const REBUY_CAPS = [0, 1, 2, 3, 'unlimited'] as const
+export type RebuyCap = (typeof REBUY_CAPS)[number]
 
 export type RoomKind = 'private' | 'quick' | 'slow'
 
@@ -124,6 +140,11 @@ export interface RoomSettings {
    * Absent on rooms stored before the rule existed, which count as on.
    */
   spectators?: boolean
+  /**
+   * Private live rooms: buy-ins a busted player may take after the first.
+   * Absent (rooms stored before it, and every other kind of room) is off.
+   */
+  rebuys?: RebuyCap
 }
 
 export const DEFAULT_SETTINGS: Omit<RoomSettings, 'seats'> = {
@@ -134,7 +155,8 @@ export const DEFAULT_SETTINGS: Omit<RoomSettings, 'seats'> = {
   forRoll: true,
 }
 export type RoomPhase = 'lobby' | 'playing' | 'finished' | 'closed'
-export type DueKind = 'turn' | 'bot' | 'next-hand' | 'start' | 'expire' | 'pre'
+/** `rebuy`: one player has chips and the table waits on somebody deciding to buy back in. */
+export type DueKind = 'turn' | 'bot' | 'next-hand' | 'start' | 'expire' | 'pre' | 'rebuy'
 
 export interface RoomPlayer {
   /** The seat's id, and the engine's player id. Never the account id. */
@@ -166,6 +188,13 @@ export interface RoomPlayer {
   pre?: PreAction
   /** Slow games: how far they have watched, for the catch-up. */
   seen?: { hand: number; actions: number }
+  /** Buy-ins taken after the first. Absent is none. */
+  rebuys?: number
+  /**
+   * Busted, and deciding whether to buy back in until then. Not placed yet:
+   * they finish below everybody still in only once they decline or run out.
+   */
+  rebuyUntil?: number
 }
 
 export interface RoomState {
@@ -198,7 +227,7 @@ export interface RoomState {
   handIndex: number
   blindLevel: number
   buttonId: string | null
-  /** Set when the game starts: the buy-in times the seats dealt in. */
+  /** Set when the game starts: the buy-in times the seats dealt in, plus a buy-in for each buy-in taken since. */
   prize: number
   startedAt: number | null
   memory: TableMemory
@@ -432,7 +461,8 @@ export function leave(state: RoomState, userId: string, now: number): RoomState 
   const players = state.players.map((p) =>
     p.userId === userId ? { ...p, left: true, connected: false, standing: p.standing || out } : p,
   )
-  const next = { ...state, players }
+  // Leaving while deciding on a buy-in is saying no to it.
+  const next = settleRebuys({ ...state, players }, now)
   return state.phase === 'playing' ? retime(next, now) : bump(next)
 }
 
@@ -452,7 +482,7 @@ export function kick(state: RoomState, userId: string, playerId: string, now: nu
   const players = state.players.map((p) =>
     p.id === playerId ? { ...p, left: true, connected: false, standing: true } : p,
   )
-  const next = { ...state, banned, players }
+  const next = settleRebuys({ ...state, banned, players }, now)
   return ok(state.phase === 'playing' ? retime(next, now) : bump(next))
 }
 
@@ -544,6 +574,12 @@ export function configure(state: RoomState, userId: string, patch: Partial<RoomS
     }
   } else if (patch.moveHours !== undefined || patch.ending !== undefined) {
     return fail('bad-settings')
+  }
+  // Buy-ins are for private live rooms: a slow game's decision would take
+  // hours, and quick match has no host to choose them.
+  if (settings.rebuys !== undefined) {
+    if (!REBUY_CAPS.includes(settings.rebuys)) return fail('bad-settings')
+    if (state.kind !== 'private' && settings.rebuys !== 0) return fail('bad-settings')
   }
   if (
     !Number.isInteger(settings.seats) ||
@@ -743,34 +779,140 @@ export function nextButton(
 
 /**
  * Players who are out after the hand (`standing`) are taken off the table
- * before the next deal: chips gone, and placed below everybody still playing,
- * the bigger stack higher. Returns the finished game if that leaves one.
+ * before the next deal: chips gone, and placed below everybody still playing
+ * (anybody deciding on a buy-in included), the bigger stack higher.
  */
-function release(state: RoomState, now: number): RoomState | null {
+function release(state: RoomState): RoomState {
   const going = state.players
     .filter((p) => p.standing && p.place === null && p.stack > 0)
     .sort((a, b) => b.stack - a.stack)
-  if (going.length === 0) return null
-  const staying = state.players.filter((p) => p.place === null && p.stack > 0 && !p.standing)
-  const placeOf = new Map(going.map((p, i) => [p.id, staying.length + 1 + i]))
-  let players = state.players.map((p) =>
+  if (going.length === 0) return state
+  const staying = state.players.filter(
+    (p) => p.place === null && !p.standing && (p.stack > 0 || p.rebuyUntil !== undefined),
+  ).length
+  const placeOf = new Map(going.map((p, i) => [p.id, staying + 1 + i]))
+  const players = state.players.map((p) =>
     placeOf.has(p.id) ? { ...p, stack: 0, place: placeOf.get(p.id)! } : p,
   )
-  if (staying.length <= 1) {
-    players = players.map((p) => (p.place === null ? { ...p, place: 1 } : p))
-    return schedule(
-      { ...state, players, hand: state.hand, phase: 'finished' },
-      finishedExpiry(state, now),
-      'expire',
-    )
-  }
   return { ...state, players }
 }
 
+/** Players still holding chips. */
+function aliveCount(state: RoomState): number {
+  return state.players.filter((p) => p.place === null && p.stack > 0).length
+}
+
+/**
+ * One player (or nobody) left with chips: the game is over, unless somebody
+ * who busted may still buy back in. Then the table waits on the first of them.
+ */
+function endOrWait(state: RoomState, now: number): RoomState {
+  const deciding = state.players.filter((p) => p.rebuyUntil !== undefined)
+  if (deciding.length > 0) {
+    return schedule(state, Math.min(...deciding.map((p) => p.rebuyUntil!)), 'rebuy')
+  }
+  const players = state.players.map((p) => (p.place === null ? { ...p, place: 1 } : p))
+  return schedule({ ...state, players, phase: 'finished' }, finishedExpiry(state, now), 'expire')
+}
+
+// --- buy-ins -----------------------------------------------------------------
+//
+// A person who busts in a room with buy-ins on is not placed at once. They get
+// `rebuyUntil` and a popup: buy back in for the starting stack and be dealt in
+// from the next hand, or not. The table keeps dealing while two or more have
+// chips; with one left it waits (`rebuy`) instead of ending. A decision that
+// runs out, or a player who leaves or is removed meanwhile, is a no.
+
+/** Whether this room lets a busted player buy back in. */
+export function rebuysOn(state: Pick<RoomState, 'kind' | 'settings'>): boolean {
+  return state.kind === 'private' && (state.settings.rebuys ?? 0) !== 0
+}
+
+/** Whether this player may buy back in once they bust: a person, still at the table, under the cap. */
+export function mayRebuy(
+  state: Pick<RoomState, 'kind' | 'settings'>,
+  p: Pick<RoomPlayer, 'bot' | 'left' | 'standing' | 'rebuys'>,
+): boolean {
+  if (!rebuysOn(state) || p.bot || p.left || p.standing) return false
+  const cap = state.settings.rebuys ?? 0
+  return cap === 'unlimited' || (p.rebuys ?? 0) < cap
+}
+
+/** The chips one buy-in gets: the starting stack at the host's depth. */
+export function buyInChips(state: Pick<RoomState, 'startingStack' | 'settings'>): number {
+  return state.startingStack * state.settings.depth
+}
+
+/**
+ * Everybody whose decision is over without a buy-in (time ran out, they left
+ * or were removed, or they are `decline`) is placed below everybody still in,
+ * whoever busted first lowest.
+ */
+function closeRebuys(state: RoomState, now: number, decline?: string): RoomState {
+  const closing = state.players
+    .filter(
+      (p) =>
+        p.rebuyUntil !== undefined &&
+        (p.rebuyUntil <= now || p.left || p.standing || p.id === decline),
+    )
+    .sort((a, b) => a.rebuyUntil! - b.rebuyUntil!)
+  if (closing.length === 0) return state
+  const unplaced = state.players.filter((p) => p.place === null).length
+  const placeOf = new Map(closing.map((p, i) => [p.id, unplaced - i]))
+  const players = state.players.map((p) =>
+    placeOf.has(p.id) ? { ...p, place: placeOf.get(p.id)!, rebuyUntil: undefined } : p,
+  )
+  return { ...state, players }
+}
+
+/** Between hands, with the table waiting on a decision: deal on, keep waiting, or end. */
+function waitOrDeal(state: RoomState, now: number): RoomState {
+  if (aliveCount(state) >= 2) return schedule(state, now + REBUY_DEAL_MS, 'next-hand')
+  return endOrWait(state, now)
+}
+
+/** Decisions that are over closed, and the table moved on if it was waiting on them. */
+function settleRebuys(state: RoomState, now: number, decline?: string): RoomState {
+  const closed = closeRebuys(state, now, decline)
+  if (closed.phase !== 'playing' || closed.dueKind !== 'rebuy') return closed
+  return waitOrDeal(closed, now)
+}
+
+/** Buy back in: the starting stack again, dealt in from the next hand. */
+export function rebuy(state: RoomState, userId: string, now: number): Result {
+  if (state.phase !== 'playing') return fail('illegal')
+  const player = playerFor(state, userId)
+  if (!player) return fail('not-seated')
+  if (player.rebuyUntil === undefined || now > player.rebuyUntil || !mayRebuy(state, player)) {
+    return fail('illegal')
+  }
+  const stack = buyInChips(state)
+  const players = state.players.map((p) =>
+    p.id === player.id
+      ? { ...p, stack, rebuys: (p.rebuys ?? 0) + 1, rebuyUntil: undefined, timeouts: 0 }
+      : p,
+  )
+  const next: RoomState = {
+    ...state,
+    players,
+    // A game for fun has no prize; otherwise every buy-in goes into it.
+    prize: state.settings.forRoll ? state.prize + state.buyIn : state.prize,
+  }
+  return ok(next.dueKind === 'rebuy' ? waitOrDeal(next, now) : bump(next))
+}
+
+/** No buy-in: placed now, below everybody still in. */
+export function declineRebuy(state: RoomState, userId: string, now: number): Result {
+  if (state.phase !== 'playing') return fail('illegal')
+  const player = playerFor(state, userId)
+  if (!player) return fail('not-seated')
+  if (player.rebuyUntil === undefined) return fail('illegal')
+  return ok(bump(settleRebuys(state, now, player.id)))
+}
+
 function deal(before: RoomState, now: number, rng: Rng, buttonId?: string): RoomState {
-  const released = release(before, now)
-  if (released?.phase === 'finished') return released
-  const state = released ?? before
+  const state = release(closeRebuys(before, now))
+  if (aliveCount(state) <= 1) return endOrWait(state, now)
   if (slowEnded(state, now)) return finishOnChips(state, now)
   const live = state.players.filter((p) => p.stack > 0)
   const button = buttonId ?? nextButton(state.players, state.hand, state.buttonId)
@@ -1049,6 +1191,10 @@ export function timeoutAction(hand: HandState): Action {
  * Two players out on the same hand are placed by the chips they started it
  * with, the bigger stack finishing higher, which is the standard tournament
  * rule. The last player standing wins the prize and the game is over.
+ *
+ * With buy-ins on, a person who busts and may still buy in is not placed yet
+ * (`rebuyUntil`), and counts as still in for everybody placed below them. The
+ * game waits on them rather than ending.
  */
 function settle(state: RoomState, now: number): RoomState {
   const hand = state.hand!
@@ -1056,15 +1202,19 @@ function settle(state: RoomState, now: number): RoomState {
   const busting = state.players
     .filter((p) => p.place === null && p.stack > 0 && after.get(p.id) === 0)
     .sort((a, b) => b.stack - a.stack)
+  const choosing = new Set(busting.filter((p) => mayRebuy(state, p)).map((p) => p.id))
+  const placed = busting.filter((p) => !choosing.has(p.id))
   const alive = state.players.filter(
     (p) => p.place === null && (after.get(p.id) ?? p.stack) > 0,
   ).length
-  const placeOf = new Map(busting.map((p, i) => [p.id, alive + 1 + i]))
-  let players = state.players.map((p) => ({
+  const deciding = state.players.filter((p) => p.rebuyUntil !== undefined).length + choosing.size
+  const placeOf = new Map(placed.map((p, i) => [p.id, alive + deciding + 1 + i]))
+  const players = state.players.map((p) => ({
     ...p,
     stack: after.get(p.id) ?? p.stack,
     place: placeOf.get(p.id) ?? p.place,
     pre: undefined,
+    ...(choosing.has(p.id) ? { rebuyUntil: now + REBUY_MS } : {}),
   }))
   const history =
     state.kind === 'slow'
@@ -1072,15 +1222,8 @@ function settle(state: RoomState, now: number): RoomState {
           -SLOW_HISTORY,
         )
       : state.history
-  if (alive <= 1) {
-    players = players.map((p) => (p.place === null ? { ...p, place: 1 } : p))
-    return schedule(
-      { ...state, players, history, phase: 'finished' },
-      finishedExpiry(state, now),
-      'expire',
-    )
-  }
   const settled = { ...state, players, history }
+  if (alive <= 1) return endOrWait(settled, now)
   if (slowEnded(settled, now)) return finishOnChips(settled, now)
   const pause = hand.result?.showdown ? SHOWDOWN_HAND_MS : NEXT_HAND_MS
   return schedule(settled, now + pause, 'next-hand')
@@ -1101,6 +1244,8 @@ export function tick(state: RoomState, now: number, rng: Rng): RoomState {
       return state.phase === 'lobby' ? beginQuick(state, now, rng) : state
     case 'next-hand':
       return state.phase === 'playing' ? deal(state, now, rng) : state
+    case 'rebuy':
+      return state.phase === 'playing' ? waitOrDeal(closeRebuys(state, now), now) : state
     case 'bot': {
       const hand = state.hand
       if (!hand || isHandComplete(hand)) return reschedule(state, now)

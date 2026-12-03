@@ -20,6 +20,7 @@ import { MakePlayer } from './MakePlayer'
 import { HeroTable, riseDelay } from '@/components/marketing/HeroTable'
 import { PlayButton } from '@/components/marketing/PlayButton'
 import { AccountDialog, type AccountMode } from '@/components/settings/AccountDialog'
+import { rebuyLabel } from '@/config/roomRules'
 import { venueById } from '@/config/venues'
 import { normaliseRoomCode } from '@/lib/multiplayer/code'
 import {
@@ -225,8 +226,9 @@ function JoinGate({ code }: { code: string }) {
           <p className="mt-2 text-muted-foreground">
             {venue?.name ?? 'Ladder'} stakes ·{' '}
             {peek.kind === 'slow' && peek.moveHours ? `${peek.moveHours}h a move · ` : ''}
-            {peek.forRoll === false ? 'For fun' : `${money(peek.buyIn)} buy-in`} · {peek.seated} of{' '}
-            {peek.maxSeats} seated
+            {peek.forRoll === false ? 'For fun' : `${money(peek.buyIn)} buy-in`}
+            {peek.rebuys ? ` · ${rebuyLabel(peek.rebuys)}` : ''} · {peek.seated} of {peek.maxSeats}{' '}
+            seated
           </p>
         </div>
 
