@@ -60,7 +60,7 @@ export function FeltStage({
       {hand.variant !== 'draw' && (
         <div
           className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-[1.25vw] sm:gap-2 lg:gap-2.5"
-          style={g.board}
+          style={{ ...g.board, scale: g.boardScale }}
         >
           {Array.from({ length: 5 }).map((_, i) => {
             const card = hand.community[i]

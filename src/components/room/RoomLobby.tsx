@@ -12,6 +12,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Copy, Plus, Share2, SlidersHorizontal, X } from 'lucide-react'
 import { AppBar, AppBarAction } from '@/components/AppBar'
 import { TableStyleContext } from '@/components/table/parts'
+import { seatFaceSize } from '@/components/table/seat'
 import { TableFelt, TableRoom } from '@/components/table/surface'
 import { avatarRingById, dealerButtonById } from '@/config/cosmetics'
 import { tableFinishById } from '@/config/shop'
@@ -19,7 +20,7 @@ import { venueById } from '@/config/venues'
 import { inviteLink } from '@/lib/multiplayer/client'
 import type { RoomView, SeatView } from '@/lib/multiplayer/view'
 import { sound } from '@/lib/sound'
-import { feltFor, feltSeatPositions, TALL_PHONE } from '@/lib/tableSeats'
+import { feltFor, feltSeatPositions, PACKED_FROM, TALL_PHONE } from '@/lib/tableSeats'
 import { useCopied } from '@/lib/useCopied'
 import { useIsMobile, useMediaQuery } from '@/lib/useMediaQuery'
 import { useMoney } from '@/lib/useMoney'
@@ -89,8 +90,10 @@ export function RoomLobby({
   const slow = view.kind === 'slow'
   const canDeal = view.isHost && view.players.length >= 2
   const full = view.players.length >= view.maxSeats
-  // A full ring's chairs draw smaller on a phone, as its seats do (`FeltSeat` `crowded`).
-  const size = isMobile ? (chairs >= 6 ? 40 : 46) : 64
+  // A full ring's chairs draw smaller on a phone, and a packed one smaller again
+  // everywhere, as its seats do (`FeltSeat` `crowded`, `packed`).
+  const packed = chairs >= PACKED_FROM
+  const size = seatFaceSize(isMobile, chairs >= 6, packed)
 
   // What you have muted or hidden is left out here, for you only.
   const videoOf = (id: string) =>
@@ -279,13 +282,24 @@ export function RoomLobby({
                     <div
                       className={cn(
                         'absolute left-1/2 top-full -mt-2 flex -translate-x-1/2 flex-col items-center rounded-xl bg-table-shade/75 shadow-lg ring-1 ring-foreground/10',
-                        isMobile ? 'min-w-[3.75rem] px-2 py-0.5' : 'min-w-[5.5rem] px-3 py-1',
+                        packed
+                          ? isMobile
+                            ? '-mt-1 min-w-[2.75rem] rounded-lg px-1 py-px'
+                            : 'min-w-[4.5rem] px-2 py-0.5'
+                          : isMobile
+                            ? 'min-w-[3.75rem] px-2 py-0.5'
+                            : 'min-w-[5.5rem] px-3 py-1',
                       )}
                     >
                       <span
                         className={cn(
-                          'max-w-[6.5rem] truncate leading-tight',
-                          isMobile ? 'text-3xs' : 'text-xs',
+                          'truncate leading-tight',
+                          packed
+                            ? isMobile
+                              ? 'max-w-[3.75rem]'
+                              : 'max-w-[5.5rem]'
+                            : 'max-w-[6.5rem]',
+                          isMobile || packed ? 'text-3xs' : 'text-xs',
                         )}
                       >
                         {seat.name}
@@ -304,7 +318,10 @@ export function RoomLobby({
                 ) : (
                   <div
                     aria-hidden
-                    className="grid place-items-center rounded-full border-2 border-dashed border-table-line/25 bg-table-shade/20 text-2xs text-muted-foreground/60"
+                    className={cn(
+                      'grid place-items-center rounded-full border-2 border-dashed border-table-line/25 bg-table-shade/20 text-muted-foreground/60',
+                      packed && isMobile ? 'text-[0.5rem]' : 'text-2xs',
+                    )}
                     style={{ width: size, height: size }}
                   >
                     Empty

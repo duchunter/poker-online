@@ -24,6 +24,16 @@ import { TableStyleContext } from './parts'
 /** What a seat last did this street, as the table says it. */
 export type SeatAction = 'Fold' | 'Check' | 'Call' | 'Bet' | 'Raise' | 'All in'
 
+/**
+ * How big a seat's face is drawn. Packed (a multiplayer room past eight seats,
+ * lib/tableSeats `PACKED_FROM`) is smaller on every screen; crowded only on a
+ * phone. Exported so a seat's live camera is drawn the same size as its avatar.
+ */
+export function seatFaceSize(compact: boolean, crowded = false, packed = false): number {
+  if (packed) return compact ? 30 : 48
+  return compact ? (crowded ? 40 : 46) : 64
+}
+
 export function FeltSeat({
   player,
   name,
@@ -35,6 +45,7 @@ export function FeltSeat({
   back,
   compact,
   crowded = false,
+  packed = false,
   actionBeside = false,
   side,
   onSelect,
@@ -57,6 +68,12 @@ export function FeltSeat({
    * round the rail without touching. Only means anything with `compact`.
    */
   crowded?: boolean
+  /**
+   * A multiplayer room with eight or more opponents (lib/tableSeats
+   * `FELT_WIDE_RING`, `FELT_COMPACT_RING`): smaller again, on desktop too, with
+   * a slimmer nameplate, so fourteen fit round the rail. Implies `crowded`.
+   */
+  packed?: boolean
   /**
    * Put the action pill beside the face, toward the middle of the table,
    * instead of over it. For the two lowest seats of a crowded phone table,
@@ -86,7 +103,7 @@ export function FeltSeat({
   const out = player.status === 'out'
   const cards = held ?? player.hole.length
   const holding = !folded && !out && cards > 0
-  const size = compact ? (crowded ? 40 : 46) : 64
+  const size = seatFaceSize(compact, crowded, packed)
   const towardMiddle = side === 'right' ? 'left' : 'right'
 
   return (
@@ -118,7 +135,16 @@ export function FeltSeat({
               <CardBack
                 design={back}
                 size="xs"
-                className={cn('rounded-[5px]', compact ? 'h-8 w-6' : 'h-11 w-8')}
+                className={cn(
+                  'rounded-[5px]',
+                  packed
+                    ? compact
+                      ? 'h-6 w-[1.125rem] rounded-[4px]'
+                      : 'h-9 w-[1.625rem]'
+                    : compact
+                      ? 'h-8 w-6'
+                      : 'h-11 w-8',
+                )}
               />
             </motion.div>
           ))}
@@ -152,13 +178,18 @@ export function FeltSeat({
       {isDealer && !out && (
         <span
           className={cn(
-            'absolute top-[78%] z-10 flex size-5 items-center justify-center rounded-full text-3xs font-bold shadow-md shadow-table-shade/60',
+            'absolute top-[78%] z-10 flex items-center justify-center rounded-full font-bold shadow-md shadow-table-shade/60',
+            packed && compact ? 'size-4 text-[0.5rem]' : 'size-5 text-3xs',
             towardMiddle === 'right'
               ? compact
-                ? '-right-5'
+                ? packed
+                  ? '-right-4'
+                  : '-right-5'
                 : '-right-7'
               : compact
-                ? '-left-5'
+                ? packed
+                  ? '-left-4'
+                  : '-left-5'
                 : '-left-7',
           )}
           style={{
@@ -179,20 +210,24 @@ export function FeltSeat({
       <div
         className={cn(
           'pointer-events-none absolute',
-          side === 'top' && !compact
-            ? 'right-full top-1/2 mr-2 -translate-y-1/2'
-            : actionBeside
-              ? towardMiddle === 'right'
-                ? 'left-full top-1/2 ml-1 -translate-y-1/2'
-                : 'right-full top-1/2 mr-1 -translate-y-1/2'
-              : crowded && side !== 'top'
-                ? // Over the face but leaning outward: on a full ring the seat
-                  // above is always toward the middle, and a centred "ALL IN"
-                  // reached its nameplate on a 360px phone.
-                  side === 'left'
-                  ? 'bottom-full right-1/4 mb-1.5'
-                  : 'bottom-full left-1/4 mb-1.5'
-                : 'bottom-full left-1/2 mb-1.5 -translate-x-1/2',
+          packed && compact
+            ? // A packed phone table has no room round the face: every side is
+              // a neighbour's nameplate or the board. The pill sits on the face.
+              'left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2'
+            : side === 'top' && !compact
+              ? 'right-full top-1/2 mr-2 -translate-y-1/2'
+              : actionBeside
+                ? towardMiddle === 'right'
+                  ? 'left-full top-1/2 ml-1 -translate-y-1/2'
+                  : 'right-full top-1/2 mr-1 -translate-y-1/2'
+                : crowded && side !== 'top'
+                  ? // Over the face but leaning outward: on a full ring the seat
+                    // above is always toward the middle, and a centred "ALL IN"
+                    // reached its nameplate on a 360px phone.
+                    side === 'left'
+                    ? 'bottom-full right-1/4 mb-1.5'
+                    : 'bottom-full left-1/4 mb-1.5'
+                  : 'bottom-full left-1/2 mb-1.5 -translate-x-1/2',
         )}
       >
         <AnimatePresence mode="popLayout">
@@ -204,7 +239,8 @@ export function FeltSeat({
               exit={{ opacity: 0, scale: 0.9 }}
               transition={{ type: 'spring', stiffness: 520, damping: 28 }}
               className={cn(
-                'block whitespace-nowrap rounded-full px-2 py-0.5 text-3xs font-semibold uppercase tracking-wider shadow-md shadow-table-shade/50',
+                'block whitespace-nowrap rounded-full py-0.5 text-3xs font-semibold uppercase shadow-md shadow-table-shade/50',
+                packed && compact ? 'px-1.5 tracking-wide' : 'px-2 tracking-wider',
                 action === 'Bet' || action === 'Raise' || action === 'All in'
                   ? 'bg-primary text-primary-foreground'
                   : 'bg-table-shade/80 text-foreground/85',
@@ -240,7 +276,11 @@ export function FeltSeat({
               className={cn(i > 0 && (towardMiddle === 'right' ? '-ml-3' : '-mr-3'))}
               style={{ transformOrigin: 'bottom center' }}
             >
-              <PlayingCard card={card} size={compact ? 'xs' : 'sm'} className="shadow-lg" />
+              <PlayingCard
+                card={card}
+                size={compact || packed ? 'xs' : 'sm'}
+                className="shadow-lg"
+              />
             </motion.div>
           ))}
         </div>
@@ -250,18 +290,23 @@ export function FeltSeat({
       <div
         className={cn(
           'absolute left-1/2 top-full -mt-2 flex -translate-x-1/2 flex-col items-center rounded-xl bg-table-shade/75 shadow-lg shadow-table-shade/40 ring-1 ring-foreground/10',
-          compact
-            ? crowded
-              ? 'min-w-[3.25rem] px-1.5 py-0.5'
-              : 'min-w-[3.75rem] px-2 py-0.5'
-            : 'min-w-[5.5rem] px-3 py-1',
+          packed
+            ? compact
+              ? '-mt-1 min-w-[2.75rem] rounded-lg px-1 py-px'
+              : 'min-w-[4.5rem] px-2 py-0.5'
+            : compact
+              ? crowded
+                ? 'min-w-[3.25rem] px-1.5 py-0.5'
+                : 'min-w-[3.75rem] px-2 py-0.5'
+              : 'min-w-[5.5rem] px-3 py-1',
           (folded || out) && 'opacity-60',
         )}
       >
         <span
           className={cn(
-            'max-w-[6.5rem] truncate leading-tight text-muted-foreground',
-            compact ? 'text-3xs' : 'text-xs',
+            'truncate leading-tight text-muted-foreground',
+            packed ? (compact ? 'max-w-[3.75rem]' : 'max-w-[5.5rem]') : 'max-w-[6.5rem]',
+            compact || packed ? 'text-3xs' : 'text-xs',
           )}
         >
           {name}
@@ -274,7 +319,7 @@ export function FeltSeat({
         <span
           className={cn(
             'font-semibold leading-tight tabular-nums',
-            compact ? 'text-xs' : 'text-sm',
+            packed ? (compact ? 'text-3xs' : 'text-xs') : compact ? 'text-xs' : 'text-sm',
           )}
         >
           {out

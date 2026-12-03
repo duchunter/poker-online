@@ -218,6 +218,8 @@ export function SettingsList({
           options={slow ? SLOW_SEAT_CHOICES : SEAT_CHOICES}
           onPick={(seats) => set({ seats })}
           editable={editable}
+          // Fourteen counts in one row are too narrow to tap on a phone: two rows of seven.
+          columns={slow ? undefined : 7}
         />
       </Row>
       <Row label="Starting chips">
@@ -275,15 +277,21 @@ function Choice<T extends string | number | boolean>({
   options,
   onPick,
   editable,
+  columns,
 }: {
   value: T
   options: readonly (readonly [T, string])[]
   onPick: (value: T) => void
   editable: boolean
+  /** Lay the options out in rows of this many instead of one row. */
+  columns?: number
 }) {
   const id = options.map(([v]) => String(v)).join('-')
   return (
-    <div className="flex rounded-xl bg-foreground/[0.05] p-0.5">
+    <div
+      className={cn('rounded-xl bg-foreground/[0.05] p-0.5', columns ? 'grid' : 'flex')}
+      style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}
+    >
       {options.map(([v, label]) => {
         const on = v === value
         return (

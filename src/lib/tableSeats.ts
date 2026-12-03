@@ -79,6 +79,11 @@ export interface FeltGeometry {
   /** Where each seat's bet sits: this far from the seat toward `focus`. */
   betReach: number
   /**
+   * The board drawn smaller than its cards' own size, so it fits between the
+   * seats down either side of a packed phone table. Absent is full size.
+   */
+  boardScale?: number
+  /**
    * How far below the face a seat's nameplate reaches, in stage percent. A
    * bet is measured from there, so it lands on the cloth in front of the plate
    * rather than under it.
@@ -182,12 +187,69 @@ export const FELT_WIDE_FULL: FeltGeometry = {
   railAspect: 2.5,
 }
 
+/**
+ * Opponents from which the table is packed: the seats run all the way round
+ * the rail, down both sides to beside your cards, and draw smaller still
+ * (`FeltSeat` `packed`). Only a multiplayer room seats this many — up to
+ * fifteen, so fourteen opponents (lib/multiplayer/room `ROOM_SEATS`). The
+ * single-player tables stop at seven opponents and never see it.
+ */
+export const PACKED_FROM = 8
+
+/**
+ * A desktop table with eight to fourteen opponents. The full ring's arc, opened
+ * out until its ends come down the sides almost level with the hero's bet, so
+ * fourteen seats are spaced along the rail rather than stacked across the top.
+ */
+export const FELT_WIDE_RING: FeltGeometry = {
+  ...FELT_WIDE_FULL,
+  seatRy: 47,
+  maxSpan: 250,
+  spanPerSeat: 20,
+  betReach: 0.34,
+  plateDrop: 9,
+}
+
+/**
+ * A phone table with eight to fourteen opponents: the tall phone's full ring,
+ * opened out the same way. The board rises back to the compact felt's middle,
+ * clear of the lowest seats, drawn smaller so it fits between the seats down
+ * either side, and your bet goes back under the pot, since beside it is where
+ * the lowest left seat now sits.
+ */
+export const FELT_COMPACT_RING: FeltGeometry = {
+  ...FELT_COMPACT_FULL,
+  seatRx: 42,
+  seatRy: 45,
+  maxSpan: 250,
+  spanPerSeat: 20,
+  // Short of the middle: the seats down the sides are level with the board,
+  // and a bet reaching further in landed on its end cards.
+  betReach: 0.27,
+  railAspect: 0.71,
+  boardScale: 0.72,
+  focus: { left: '50%', top: '62%' },
+  board: { left: '50%', top: '61%' },
+  pot: { left: '50%', top: '75%' },
+  heroBet: { left: '50%', top: '88%' },
+}
+
+/** The short phone's packed ring: a squarer stage, so a squarer rail. */
+export const FELT_COMPACT_RING_SHORT: FeltGeometry = {
+  ...FELT_COMPACT_RING,
+  railAspect: 0.9,
+}
+
 /** The screen a phone's full ring spreads out on: at least twice as tall as wide. */
 export const TALL_PHONE = '(max-aspect-ratio: 1/2)'
 
 /** The live table's felt for this many opponents. Up to five, exactly as before. */
 export function feltFor(compact: boolean, opponents: number, tall = false): FeltGeometry {
   if (opponents < 6) return compact ? FELT_COMPACT : FELT_WIDE
+  if (opponents >= PACKED_FROM) {
+    if (!compact) return FELT_WIDE_RING
+    return tall ? FELT_COMPACT_RING : FELT_COMPACT_RING_SHORT
+  }
   if (!compact) return FELT_WIDE_FULL
   return tall ? FELT_COMPACT_FULL : FELT_COMPACT_FULL_SHORT
 }

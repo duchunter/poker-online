@@ -53,11 +53,14 @@ import {
 } from './slow'
 
 /**
- * The seats a private room's host may set. Eight, a full ring, is the felt's
- * limit (lib/tableSeats `FELT_COMPACT_FULL`). Quick match uses the venue's own count.
+ * The seats a private room's host may set. Up to fifteen: past eight the felt
+ * packs the chairs all the way round the rail (lib/tableSeats `FELT_WIDE_RING`,
+ * `FELT_COMPACT_RING`). Every room deals Hold'em, and fifteen hands of two plus
+ * a board and its burns is 38 cards, well inside the deck. Quick match uses the
+ * venue's own count; the single-player tables stay at eight.
  */
-export const ROOM_SEATS = [2, 3, 4, 5, 6, 7, 8] as const
-export const MAX_ROOM_SEATS = 8
+export const ROOM_SEATS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const
+export const MAX_ROOM_SEATS = 15
 /** A new private room's seats until the host says otherwise: short-handed, as before. */
 export const DEFAULT_ROOM_SEATS = 6
 

@@ -16,7 +16,7 @@ import { AppBar, AppBarAction } from '@/components/AppBar'
 import { ActionBar } from '@/components/table/ActionBar'
 import { HandsHelpDialog } from '@/components/table/HandsHelpDialog'
 import { HeroCards, HeroPanel, TableStyleContext } from '@/components/table/parts'
-import { FeltSeat } from '@/components/table/seat'
+import { FeltSeat, seatFaceSize } from '@/components/table/seat'
 import { FeltStage } from '@/components/table/stage'
 import { TableFelt, TableRoom } from '@/components/table/surface'
 import { useSeatActions } from '@/components/table/useSeatActions'
@@ -29,7 +29,14 @@ import { heroEquity } from '@/lib/poker/heroEquity'
 import type { RoomView } from '@/lib/multiplayer/view'
 import { ordinal } from '@/lib/recap'
 import { sound } from '@/lib/sound'
-import { aroundFrom, feltFor, feltSeatPositions, TALL_PHONE, towards } from '@/lib/tableSeats'
+import {
+  aroundFrom,
+  feltFor,
+  feltSeatPositions,
+  PACKED_FROM,
+  TALL_PHONE,
+  towards,
+} from '@/lib/tableSeats'
 import { useCopied } from '@/lib/useCopied'
 import { useIsMobile, useMediaQuery } from '@/lib/useMediaQuery'
 import { useMoney } from '@/lib/useMoney'
@@ -149,6 +156,8 @@ export function RoomTable({
   const opponents = aroundFrom(hand.players, view.you)
 
   const g = feltFor(isMobile, opponents.length, tallPhone)
+  // Past eight seats every chair draws smaller, on desktop too (`FeltSeat` `packed`).
+  const packed = opponents.length >= PACKED_FROM
   const crowded = isMobile && opponents.length >= 6
   const positions = feltSeatPositions(opponents.length, g)
   const seatAt = new Map<string, Point>(opponents.map((p, i) => [p.id, positions[i]]))
@@ -233,6 +242,7 @@ export function RoomTable({
           back={cardBack}
           compact={isMobile}
           crowded={crowded}
+          packed={packed}
           actionBeside={crowded && (i === 0 || i === opponents.length - 1)}
           side={x < 42 ? 'left' : x > 58 ? 'right' : 'top'}
           onSelect={() => {
@@ -246,7 +256,7 @@ export function RoomTable({
           // A stranger filling a quick-match seat is a computer, and says so.
           // (The cast in a private room are characters the host chose.)
           tag={seat.bot && !seat.characterId ? 'AI' : undefined}
-          face={face(p.id, isMobile ? (crowded ? 40 : 46) : 64, dim)}
+          face={face(p.id, seatFaceSize(isMobile, crowded, packed), dim)}
         />
         {away && (
           <span className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-full bg-table-shade/85 px-2 py-0.5 text-3xs font-medium text-muted-foreground">
