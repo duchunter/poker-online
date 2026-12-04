@@ -276,10 +276,15 @@ room's rules, Off (the default), 1, 2, 3 or No limit. Not slow games (a decision
 and not quick match (no host). Rooms stored before it count as Off.
 
 - **Busting** (`settle` in `room.ts`): a person under the cap who is still at the table is not
-  placed. They get `rebuyUntil`, 20 s (`REBUY_MS`), and the **Buy back in?** popup
+  placed. They get `rebuyUntil` and the **Buy back in?** popup
   (`RebuyDialog`): **Buy back in** for the starting stack (at the room's depth), or **I'm out**.
   Bots, players who left and players at the cap are placed at once, as before, below anybody
   deciding.
+- **The window** (2026-12-04): with buy-ins on, the host also picks **Time to buy back in**
+  (`settings.rebuyWait`): 15s (the default, `REBUY_MS`, and what rooms stored before it get),
+  30s, or **Until they answer** (`open`). Open shows no clock and holds a heads-up table until
+  they answer, leave or are removed; as a backstop it still closes as a no after two hours
+  (`REBUY_OPEN_MS`), so somebody who walks off without leaving can't hold the table forever.
 - **The table doesn't stop for it** while two or more have chips: the next hand is dealt without
   them, and a buy-in deals them in from the hand after. With one player left it waits
   (`dueKind: 'rebuy'`, everybody else sees "Waiting for … to buy back in") instead of ending.

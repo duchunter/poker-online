@@ -2,11 +2,12 @@
 
 // Busted at a room with buy-ins on: buy back in for the starting stack, or be
 // out. The server holds the decision open until `rebuyUntil` and treats running
-// out as a no (lib/multiplayer/room, "buy-ins"); this only asks.
+// out as a no (lib/multiplayer/room, "buy-ins"); this only asks. A room whose
+// host chose "Until they answer" shows no clock.
 
 import { useEffect, useState } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { REBUY_MS, type RebuyCap } from '@/lib/multiplayer/room'
+import { type RebuyCap, type RebuyWait, rebuyWindowMs } from '@/lib/multiplayer/room'
 import { sound } from '@/lib/sound'
 import { useMoney } from '@/lib/useMoney'
 import { cn } from '@/lib/utils'
@@ -15,6 +16,7 @@ import { useProfile } from '@/store/profile'
 export function RebuyDialog({
   open,
   until,
+  wait,
   chips,
   buyIn,
   forRoll,
@@ -26,6 +28,8 @@ export function RebuyDialog({
   open: boolean
   /** When the decision runs out, on this device's clock. */
   until: number
+  /** The host's window: seconds, or `open` until you answer. */
+  wait: RebuyWait
   /** The chips a buy-in gets. */
   chips: number
   buyIn: number
@@ -41,15 +45,16 @@ export function RebuyDialog({
   // another device is holding (see useSpendableRoll).
   const roll = useProfile((s) => s.roll)
   const short = forRoll && roll < buyIn
+  const timed = wait !== 'open'
   const [now, setNow] = useState(() => Date.now())
   // The answer is on its way: the buttons stand down until the view moves on.
   const [sentFor, setSentFor] = useState<number | null>(null)
   const sent = sentFor === until
   useEffect(() => {
-    if (!open) return
+    if (!open || !timed) return
     const id = setInterval(() => setNow(Date.now()), 250)
     return () => clearInterval(id)
-  }, [open])
+  }, [open, timed])
   const seconds = Math.max(0, Math.ceil((until - now) / 1000))
   const left = cap === 'unlimited' ? null : cap - taken - 1
 
@@ -81,15 +86,19 @@ export function RebuyDialog({
             Your Roll has {money(roll)}, short of the buy-in.
           </p>
         )}
-        <div className="h-1 overflow-hidden rounded-full bg-foreground/[0.06]">
-          <div
-            className={cn(
-              'h-full rounded-full transition-[width] duration-200',
-              seconds <= 5 ? 'bg-destructive' : 'bg-primary',
-            )}
-            style={{ width: `${Math.min(100, ((seconds * 1000) / REBUY_MS) * 100)}%` }}
-          />
-        </div>
+        {timed && (
+          <div className="h-1 overflow-hidden rounded-full bg-foreground/[0.06]">
+            <div
+              className={cn(
+                'h-full rounded-full transition-[width] duration-200',
+                seconds <= 5 ? 'bg-destructive' : 'bg-primary',
+              )}
+              style={{
+                width: `${Math.min(100, ((seconds * 1000) / rebuyWindowMs({ rebuyWait: wait })) * 100)}%`,
+              }}
+            />
+          </div>
+        )}
         <div className="mt-1 flex gap-2">
           <button
             type="button"
@@ -101,11 +110,11 @@ export function RebuyDialog({
           </button>
           <button
             type="button"
-            disabled={sent || short || seconds === 0}
+            disabled={sent || short || (timed && seconds === 0)}
             onClick={() => answer(true)}
             className="flex-1 rounded-2xl bg-primary py-3 font-semibold text-primary-foreground tabular-nums transition hover:bg-primary/90 disabled:opacity-50"
           >
-            Buy back in · {seconds}s
+            Buy back in{timed ? ` · ${seconds}s` : ''}
           </button>
         </div>
       </DialogContent>

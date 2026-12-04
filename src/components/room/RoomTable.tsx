@@ -44,6 +44,7 @@ import { cn } from '@/lib/utils'
 import { useMedia } from '@/store/media'
 import { useProfile } from '@/store/profile'
 import { useRoom } from '@/store/room'
+import { useRoomOdds } from '@/store/roomOdds'
 import {
   CameraToggle,
   FaceViewer,
@@ -106,7 +107,8 @@ export function RoomTable({
   const ring = avatarRingById(useProfile((s) => s.avatarRing))
   const dealerButton = dealerButtonById(useProfile((s) => s.dealerButton))
   const dramaticAnimation = useProfile((s) => s.dramaticAnimation)
-  const showOdds = useProfile((s) => s.showOdds)
+  // Hidden at multiplayer tables unless switched on from the console (`pip.showOdds()`).
+  const showOdds = useRoomOdds((s) => s.show)
   const tableStyle = useMemo(() => ({ ring, button: dealerButton }), [ring, dealerButton])
   const seatActions = useSeatActions(hand, handIndex)
   const [helpOpen, setHelpOpen] = useState(false)
@@ -286,8 +288,8 @@ export function RoomTable({
   // your turn, as at the ladder, so it is the number for the decision in front
   // of you.
   const equity = useMemo(
-    () => (myTurn ? heroEquity(hand, view.you!) : null),
-    [myTurn, hand, view.you],
+    () => (myTurn && showOdds ? heroEquity(hand, view.you!) : null),
+    [myTurn, showOdds, hand, view.you],
   )
   const turnMs = slow
     ? (view.settings.moveHours ?? 12) * 60 * 60 * 1000
@@ -599,6 +601,7 @@ export function RoomTable({
             <RebuyDialog
               open={askRebuy}
               until={me.rebuyUntil - clockOffset}
+              wait={view.settings.rebuyWait ?? 15}
               chips={view.buyInChips}
               buyIn={view.buyIn}
               forRoll={view.settings.forRoll}

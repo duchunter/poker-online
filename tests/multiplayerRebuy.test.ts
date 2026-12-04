@@ -1,5 +1,5 @@
 import test from 'ava'
-import { REBUY_CHOICES } from '@/config/roomRules'
+import { REBUY_CHOICES, REBUY_WAIT_CHOICES } from '@/config/roomRules'
 import { VENUES } from '@/config/venues'
 import { settle as settleLedger } from '@/lib/multiplayer/ledger'
 import { parseClientMessage } from '@/lib/multiplayer/protocol'
@@ -10,14 +10,17 @@ import {
   createRoom,
   declineRebuy,
   join,
+  kick,
   leave,
   mayRebuy,
   rebuy,
   start,
   tick,
   REBUY_MS,
+  REBUY_OPEN_MS,
   type Joiner,
   type RebuyCap,
+  type RebuyWait,
   type Result,
   type RoomState,
 } from '@/lib/multiplayer/room'
@@ -44,11 +47,11 @@ const must = (r: Result): RoomState => {
   return r.state
 }
 
-/** A dealt room of `n` people with the host's buy-in rule. */
-function dealt(rebuys: RebuyCap, n = 2, seed = 1): RoomState {
+/** A dealt room of `n` people with the host's buy-in rule (and, if given, its window). */
+function dealt(rebuys: RebuyCap, n = 2, seed = 1, rebuyWait?: RebuyWait): RoomState {
   let s = createRoom({ code: 'ABCDEF', kind: 'private', venue: pub, host: person(0), now: 0 })
   for (let i = 1; i < n; i++) s = must(join(s, person(i), 0))
-  s = must(configure(s, 'user-0', { rebuys }))
+  s = must(configure(s, 'user-0', rebuyWait === undefined ? { rebuys } : { rebuys, rebuyWait }))
   return must(start(s, 'user-0', 0, mulberry32(seed)))
 }
 
@@ -141,6 +144,43 @@ test('running out of time is a no: placed, and the game ends', (t) => {
   t.false(rebuy(s, out.userId!, 1000 + REBUY_MS).ok)
 })
 
+test('a room without a window chosen gives 15 s', (t) => {
+  t.is(REBUY_MS, 15_000)
+  t.is(loser(untilBust(dealt(2), 1000)).rebuyUntil, 1000 + 15_000)
+})
+
+test('the host can give 30 s instead', (t) => {
+  let s = untilBust(dealt(2, 2, 1, 30), 1000)
+  const out = loser(s)
+  t.is(out.rebuyUntil, 1000 + 30_000)
+  t.is(s.dueAt, 1000 + 30_000)
+  t.is(tick(s, 1000 + 30_000 - 1, mulberry32(1)), s, 'still deciding at 29.999 s')
+  s = tick(s, 1000 + 30_000, mulberry32(1))
+  t.is(s.phase, 'finished')
+})
+
+test('"until they answer" holds the table on the decision, then deals on a buy-in', (t) => {
+  let s = untilBust(dealt(2, 2, 1, 'open'), 1000)
+  const out = loser(s)
+  t.is(s.dueKind, 'rebuy')
+  t.is(out.rebuyUntil, 1000 + REBUY_OPEN_MS)
+  // Well past any timed window, still waiting.
+  t.is(tick(s, 1000 + 30 * 60_000, mulberry32(1)), s)
+  s = must(rebuy(s, out.userId!, 1000 + 30 * 60_000))
+  t.is(s.dueKind, 'next-hand')
+  t.is(s.players.find((p) => p.id === out.id)!.stack, buyInChips(s))
+})
+
+test('"until they answer" still ends on a no, a leave, a removal or the backstop', (t) => {
+  const s = untilBust(dealt(2, 2, 1, 'open'), 1000)
+  const out = loser(s)
+  t.is(must(declineRebuy(s, out.userId!, 5000)).phase, 'finished')
+  t.is(leave(s, out.userId!, 5000).phase, 'finished')
+  // The host removes them (when the host isn't the one deciding).
+  if (out.userId !== 'user-0') t.is(must(kick(s, 'user-0', out.id, 5000)).phase, 'finished')
+  t.is(tick(s, 1000 + REBUY_OPEN_MS, mulberry32(1)).phase, 'finished')
+})
+
 test('a buy-in after the deadline is refused', (t) => {
   const s = untilBust(dealt(2), 1000)
   t.false(rebuy(s, loser(s).userId!, 1001 + REBUY_MS).ok)
@@ -230,6 +270,10 @@ test('buy-ins are for private live rooms, and every choice shown is accepted', (
   const slow = createRoom({ code: 'ABCDEF', kind: 'slow', venue: pub, host: person(0), now: 0 })
   t.false(configure(slow, 'user-0', { rebuys: 1 }).ok)
   t.true(configure(slow, 'user-0', { rebuys: 0 }).ok)
+  for (const [rebuyWait] of REBUY_WAIT_CHOICES)
+    t.true(configure(lobby(), 'user-0', { rebuys: 1, rebuyWait }).ok, `wait ${rebuyWait}`)
+  t.false(configure(lobby(), 'user-0', { rebuyWait: 20 as RebuyWait }).ok)
+  t.false(configure(slow, 'user-0', { rebuyWait: 30 }).ok)
 })
 
 test('the protocol carries the decision and the setting', (t) => {
@@ -240,6 +284,11 @@ test('the protocol carries the decision and the setting', (t) => {
     { t: 'configure', settings: { rebuys: 'unlimited' } },
   )
   t.is(parseClientMessage(JSON.stringify({ t: 'configure', settings: { rebuys: 'lots' } })), null)
+  t.deepEqual(
+    parseClientMessage(JSON.stringify({ t: 'configure', settings: { rebuyWait: 'open' } })),
+    { t: 'configure', settings: { rebuyWait: 'open' } },
+  )
+  t.is(parseClientMessage(JSON.stringify({ t: 'configure', settings: { rebuyWait: 20 } })), null)
 })
 
 test('the Roll is charged once for each buy-in', (t) => {

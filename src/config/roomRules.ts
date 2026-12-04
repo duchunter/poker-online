@@ -10,6 +10,7 @@ import {
   type BlindSpeed,
   type LeavingRule,
   type RebuyCap,
+  type RebuyWait,
   ROOM_SEATS,
   type RoomSettings,
 } from '@/lib/multiplayer/room'
@@ -56,6 +57,13 @@ export const REBUY_CHOICES: Options<RebuyCap> = [
   [2, '2'],
   [3, '3'],
   ['unlimited', 'No limit'],
+]
+
+/** How long a busted player has to decide on a buy-in. */
+export const REBUY_WAIT_CHOICES: Options<RebuyWait> = [
+  [15, '15s'],
+  [30, '30s'],
+  ['open', 'Until they answer'],
 ]
 
 /** A room's buy-in rule in a few words, where it's on: "up to 2 buy-ins". */

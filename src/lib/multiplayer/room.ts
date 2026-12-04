@@ -17,7 +17,8 @@
 // in, bots included, exactly as a ladder table's is.
 //
 // A private live room can allow buy-ins (`settings.rebuys`): a person who busts
-// has `REBUY_MS` to buy back in for the starting stack, up to the host's cap.
+// has the host's window (`settings.rebuyWait`: 15 s, 30 s, or until they answer)
+// to buy back in for the starting stack, up to the host's cap.
 // Until they decide they are not placed, and the game does not end while
 // anybody is still deciding. Every buy-in adds one buy-in to the prize.
 //
@@ -94,8 +95,20 @@ export const SLOW_IDLE_EXPIRE_MS = 3 * 24 * 60 * 60 * 1000
 export const SLOW_FINISHED_EXPIRE_MS = 7 * 24 * 60 * 60 * 1000
 /** Finished hands a slow game keeps, for the catch-up. */
 export const SLOW_HISTORY = 10
-/** How long somebody who has just busted has to buy back in. */
-export const REBUY_MS = 20_000
+/** How long somebody who has just busted has to buy back in, unless the host chose otherwise. */
+export const REBUY_MS = 15_000
+/**
+ * How long the host may give a busted player to decide: seconds, or `open`,
+ * held until they answer. Rooms stored before the rule count as 15.
+ */
+export const REBUY_WAITS = [15, 30, 'open'] as const
+export type RebuyWait = (typeof REBUY_WAITS)[number]
+/**
+ * An open decision still closes after this long, as a no, so somebody who
+ * walks away without leaving can't hold a heads-up table forever. The host can
+ * also remove them, which closes it at once.
+ */
+export const REBUY_OPEN_MS = IDLE_EXPIRE_MS
 /** The next deal after a buy-in the table was waiting on. */
 export const REBUY_DEAL_MS = 1_500
 
@@ -145,6 +158,8 @@ export interface RoomSettings {
    * Absent (rooms stored before it, and every other kind of room) is off.
    */
   rebuys?: RebuyCap
+  /** Private live rooms with buy-ins: how long a busted player has to decide. Absent is 15 s. */
+  rebuyWait?: RebuyWait
 }
 
 export const DEFAULT_SETTINGS: Omit<RoomSettings, 'seats'> = {
@@ -581,6 +596,10 @@ export function configure(state: RoomState, userId: string, patch: Partial<RoomS
     if (!REBUY_CAPS.includes(settings.rebuys)) return fail('bad-settings')
     if (state.kind !== 'private' && settings.rebuys !== 0) return fail('bad-settings')
   }
+  if (settings.rebuyWait !== undefined) {
+    if (!REBUY_WAITS.includes(settings.rebuyWait)) return fail('bad-settings')
+    if (state.kind !== 'private') return fail('bad-settings')
+  }
   if (
     !Number.isInteger(settings.seats) ||
     settings.seats < Math.max(2, state.players.length) ||
@@ -836,6 +855,12 @@ export function mayRebuy(
   if (!rebuysOn(state) || p.bot || p.left || p.standing) return false
   const cap = state.settings.rebuys ?? 0
   return cap === 'unlimited' || (p.rebuys ?? 0) < cap
+}
+
+/** How long a player who has just busted has to decide, by the host's rule. */
+export function rebuyWindowMs(settings: Pick<RoomSettings, 'rebuyWait'>): number {
+  const wait = settings.rebuyWait ?? 15
+  return wait === 'open' ? REBUY_OPEN_MS : wait * 1000
 }
 
 /** The chips one buy-in gets: the starting stack at the host's depth. */
@@ -1214,7 +1239,7 @@ function settle(state: RoomState, now: number): RoomState {
     stack: after.get(p.id) ?? p.stack,
     place: placeOf.get(p.id) ?? p.place,
     pre: undefined,
-    ...(choosing.has(p.id) ? { rebuyUntil: now + REBUY_MS } : {}),
+    ...(choosing.has(p.id) ? { rebuyUntil: now + rebuyWindowMs(state.settings) } : {}),
   }))
   const history =
     state.kind === 'slow'

@@ -8,7 +8,7 @@
 
 import type { AvatarSpec } from '@/lib/avatar'
 import type { Action, ActionType } from '@/lib/poker/engine'
-import { REBUY_CAPS, type RebuyCap, type RoomSettings } from './room'
+import { REBUY_CAPS, REBUY_WAITS, type RebuyCap, type RebuyWait, type RoomSettings } from './room'
 import {
   ENDING_HANDS,
   MOVE_HOURS,
@@ -263,6 +263,10 @@ function parseSettings(v: unknown): Partial<RoomSettings> | null {
   if ('rebuys' in v) {
     if (!REBUY_CAPS.includes(v.rebuys as RebuyCap)) return null
     out.rebuys = v.rebuys as RebuyCap
+  }
+  if ('rebuyWait' in v) {
+    if (!REBUY_WAITS.includes(v.rebuyWait as RebuyWait)) return null
+    out.rebuyWait = v.rebuyWait as RebuyWait
   }
   if ('moveHours' in v) {
     if (!MOVE_HOURS.includes(v.moveHours as MoveHours)) return null

@@ -18,6 +18,7 @@ import {
   MOVE_CHOICES,
   PACE_CHOICES,
   REBUY_CHOICES,
+  REBUY_WAIT_CHOICES,
   SEAT_CHOICES,
   SLOW_SEAT_CHOICES,
   TURN_CHOICES,
@@ -29,6 +30,7 @@ import {
   type BlindSpeed,
   type LeavingRule,
   type RebuyCap,
+  type RebuyWait,
   type RoomSettings,
 } from '@/lib/multiplayer/room'
 import { DEFAULT_ENDING, DEFAULT_MOVE_HOURS, type SlowEnding } from '@/lib/multiplayer/slow'
@@ -70,7 +72,7 @@ export function RoomRulesDialog({
 export function settingsForPace(settings: RoomSettings, pace: Pace): RoomSettings {
   if (pace === 'slow') {
     // A slow game has no buy-ins: deciding on one would take hours.
-    const { rebuys: _r, ...rest } = settings
+    const { rebuys: _r, rebuyWait: _w, ...rest } = settings
     return {
       ...rest,
       seats: Math.min(settings.seats, 4) === settings.seats ? settings.seats : 2,
@@ -268,6 +270,16 @@ export function SettingsList({
               editable={editable}
             />
           </Row>
+          {(settings.rebuys ?? 0) !== 0 && (
+            <Row label="Time to buy back in">
+              <Choice<RebuyWait>
+                value={settings.rebuyWait ?? 15}
+                options={REBUY_WAIT_CHOICES}
+                onPick={(rebuyWait) => set({ rebuyWait })}
+                editable={editable}
+              />
+            </Row>
+          )}
         </>
       )}
     </div>
