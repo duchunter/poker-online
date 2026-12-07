@@ -18,7 +18,10 @@ import { DurableObject } from 'cloudflare:workers'
 import {
   act,
   addBots,
+  answerAsk,
+  askToJoin,
   banWatcher,
+  cancelAsk,
   block,
   blockedBetween,
   canWatch,
@@ -29,12 +32,15 @@ import {
   disconnect,
   join,
   kick,
+  lateJoinOn,
+  freeChairs,
   leave,
   markSeen,
   rebuy,
   removeBot,
   roomVenue,
   setPre,
+  setLateJoin,
   setQuiet,
   setSpectators,
   spectatorsAllowed,
@@ -73,6 +79,8 @@ interface Attachment {
    * its watcher with it and a watcher never costs a write.
    */
   watcher?: WatcherView | null
+  /** A watcher's avatar ring, for the seat they get if the host takes their ask. */
+  ring?: string | null
 }
 
 export interface InitBody {
@@ -232,6 +240,8 @@ export class PokerRoom extends DurableObject<Env> {
           rebuys: room.settings.rebuys ?? 0,
           spectators: spectatorsAllowed(room),
           watching: this.watchers().length,
+          lateJoin: lateJoinOn(room) && spectatorsAllowed(room),
+          freeChairs: Math.max(0, freeChairs(room)),
           ...(room.kind === 'slow'
             ? { moveHours: room.settings.moveHours, ending: room.settings.ending }
             : {}),
@@ -397,7 +407,7 @@ export class PokerRoom extends DurableObject<Env> {
       // Watching: only for somebody not seated. A seated player asking to
       // watch is put back in their seat, below, like any reconnect.
       if (msg.watch && !current.players.some((p) => p.userId === userId)) {
-        return this.watch(ws, current, userId, msg.name, msg.avatar)
+        return this.watch(ws, current, userId, msg.name, msg.avatar, msg.ring)
       }
       let quiet = msg.quiet
       if (current.kind === 'slow') {
@@ -435,13 +445,23 @@ export class PokerRoom extends DurableObject<Env> {
 
     const userId = a.userId
     if (a.watcher) {
-      // A watcher has nothing to act on. Only leaving (and the ping above);
-      // checked here, before the switch, so a command added later is never
-      // open to the rail by accident.
+      // A watcher has nothing to act on. Only asking for a seat, leaving (and
+      // the ping above); checked here, before the switch, so a command added
+      // later is never open to the rail by accident.
       if (msg.t === 'hello') return
+      if (msg.t === 'ask') {
+        const w = a.watcher
+        return this.apply(
+          ws,
+          askToJoin(room, { userId, name: w.name, avatar: w.avatar, ring: a.ring ?? null }, now),
+        )
+      }
+      if (msg.t === 'unask') return this.apply(ws, cancelAsk(room, userId))
       if (msg.t !== 'leave') return this.fail(ws, 'not-seated')
       ws.close(1000, 'left')
-      this.broadcast(room, new Set([ws]))
+      const next = cancelAsk(room, userId)
+      if (next.ok && next.state !== room) await this.save(next.state)
+      this.broadcast(next.ok ? next.state : room, new Set([ws]))
       return
     }
     const rng = cryptoRng
@@ -483,6 +503,38 @@ export class PokerRoom extends DurableObject<Env> {
         const result = setSpectators(room, userId, msg.allow)
         await this.apply(ws, result)
         if (result.ok && !msg.allow) this.dismissWatchers(result.state, () => true, 'no-watchers')
+        return
+      }
+      case 'late-join':
+        return this.apply(ws, setLateJoin(room, userId, msg.allow))
+      case 'answer': {
+        const asker = room.requests?.find((r) => r.id === msg.id)?.userId
+        const result = answerAsk(room, userId, msg.id, msg.accept, now)
+        if (!result.ok) return this.fail(ws, result.error)
+        const player = asker && result.state.players.find((p) => p.userId === asker)
+        if (player) {
+          // Off the rail and into the chair: their watching socket becomes a seat's.
+          for (const other of this.ctx.getWebSockets()) {
+            const o = other.deserializeAttachment() as Attachment
+            if (o.userId === asker && o.watcher) {
+              other.serializeAttachment({
+                userId: asker,
+                playerId: player.id,
+                media: OFF,
+              } satisfies Attachment)
+            }
+          }
+        }
+        await this.save(result.state)
+        this.broadcast(result.state)
+        if (player) {
+          this.broadcastMedia()
+          const iceServers = await this.iceServers()
+          for (const other of this.ctx.getWebSockets()) {
+            const o = other.deserializeAttachment() as Attachment
+            if (o.userId === asker) this.send(other, { t: 'ice', iceServers })
+          }
+        }
         return
       }
       case 'unwatch': {
@@ -559,6 +611,7 @@ export class PokerRoom extends DurableObject<Env> {
     userId: string,
     name: string,
     avatar: WatcherView['avatar'],
+    ring: string | null,
   ): void {
     // One socket per person here too: their other tab is replaced, so it is
     // not counted against the cap.
@@ -573,7 +626,13 @@ export class PokerRoom extends DurableObject<Env> {
     }
     for (const o of replaced) o.close(4001, 'replaced')
     const watcher: WatcherView = { id: watcherId(), name, avatar }
-    ws.serializeAttachment({ userId, playerId: null, media: OFF, watcher } satisfies Attachment)
+    ws.serializeAttachment({
+      userId,
+      playerId: null,
+      media: OFF,
+      watcher,
+      ring,
+    } satisfies Attachment)
     this.broadcast(room, replaced)
   }
 
@@ -589,9 +648,17 @@ export class PokerRoom extends DurableObject<Env> {
     const a = ws.deserializeAttachment() as Attachment | null
     if (!a?.userId) return
     if (a.watcher) {
-      // Nothing changes at the table but who is on the rail.
+      // Nothing changes at the table but who is on the rail, and their ask
+      // goes with them (unless they are still here in another tab).
       const room = await this.load()
-      if (room && room.phase !== 'closed') this.broadcast(room, new Set([ws]))
+      if (!room || room.phase === 'closed') return
+      const elsewhere = this.ctx
+        .getWebSockets()
+        .some((o) => o !== ws && (o.deserializeAttachment() as Attachment).userId === a.userId)
+      const cancelled = elsewhere ? null : cancelAsk(room, a.userId)
+      const state = cancelled?.ok ? cancelled.state : room
+      if (state !== room) await this.save(state)
+      this.broadcast(state, new Set([ws]))
       return
     }
     // Still here on another socket (the tab that replaced this one).

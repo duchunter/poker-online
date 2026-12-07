@@ -66,6 +66,15 @@ export const REBUY_WAIT_CHOICES: Options<RebuyWait> = [
   ['open', 'Until they answer'],
 ]
 
+/**
+ * Whether somebody watching may ask to join once the game is dealt. The host
+ * can also turn it on or off at the table, any time.
+ */
+export const LATE_JOIN_CHOICES: Options<boolean> = [
+  [false, 'Off'],
+  [true, 'Host approves'],
+]
+
 /** A room's buy-in rule in a few words, where it's on: "up to 2 buy-ins". */
 export function rebuyLabel(cap: RebuyCap): string {
   if (cap === 'unlimited') return 'buy-ins, no limit'

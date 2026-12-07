@@ -66,3 +66,24 @@ test('a split finish shows as tied', (t) => {
     ],
   )
 })
+
+test('somebody removed keeps their place and shows the chips they went with', (t) => {
+  const rows = standings([
+    { id: 'a', stack: 0, place: 3, leftWith: 2400 },
+    seat('b', 1000),
+    seat('c', 0, 4),
+    seat('d', 600),
+  ])
+  t.deepEqual(
+    rows.map((r) => [r.id, r.rank, r.out, r.leftWith]),
+    [
+      ['b', 1, false, null],
+      ['d', 2, false, null],
+      ['a', 3, true, 2400],
+      ['c', 4, true, null],
+    ],
+  )
+  // Their chips are a record, not chips in play.
+  t.is(rows[2].chips, 0)
+  t.is(rows[0].share + rows[1].share, 1)
+})

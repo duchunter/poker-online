@@ -479,10 +479,14 @@ test('removed mid-game, a player is folded through the hand and out at the next 
     now = Math.max(now, s.dueAt ?? now)
     s = tick(s, now, rng)
   }
+  const before = s.players.find((p) => p.id === p2)!.stack
+  t.true(before > 0)
   s = tick(s, s.dueAt!, rng)
   const gone = s.players.find((p) => p.id === p2)!
   t.is(gone.stack, 0)
+  t.is(gone.leftWith, before, 'the chips they had are kept for the standings')
   t.is(gone.place, 3)
+  t.is(viewFor(s, 'user-0').players.find((p) => p.id === p2)!.leftWith, before)
   t.false(s.hand!.players.some((p) => p.id === p2))
   t.is(!join(s, person(2), 0).ok && 'kicked', 'kicked')
 })

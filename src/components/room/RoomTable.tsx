@@ -57,6 +57,7 @@ import {
 import { PlayerSheet } from './PlayerSheet'
 import { PreActions } from './PreActions'
 import { RebuyDialog } from './RebuyDialog'
+import { AskToJoin, JoinRequestsButton } from './JoinRequests'
 import { RailButton } from './Rail'
 import { RoomRulesDialog } from './RoomSettings'
 import { StandingsButton, StandingsList } from './Standings'
@@ -371,6 +372,7 @@ export function RoomTable({
                     panel, by your thumb; help moves up here into their room. */}
                 {live && !isMobile && <MediaControls bar />}
                 <RailButton view={view} />
+                <JoinRequestsButton view={view} />
                 {slow && (
                   <AppBarAction
                     label="Table rules"
@@ -534,14 +536,19 @@ export function RoomTable({
                     ? `You finished ${ordinal(me.place)}. Watching it out.`
                     : spectating
                       ? 'Watching from the rail.'
-                      : 'Watching.'}
+                      : me && me.stack > 0 && !finished
+                        ? 'You’re in from the next hand.'
+                        : 'Watching.'}
                 </span>
-                <button
-                  onClick={onLeave}
-                  className="shrink-0 text-sm font-medium underline underline-offset-4 transition hover:text-foreground"
-                >
-                  Leave
-                </button>
+                <div className="flex shrink-0 items-center gap-4">
+                  <AskToJoin view={view} />
+                  <button
+                    onClick={onLeave}
+                    className="shrink-0 text-sm font-medium underline underline-offset-4 transition hover:text-foreground"
+                  >
+                    Leave
+                  </button>
+                </div>
               </div>
             )}
           </div>

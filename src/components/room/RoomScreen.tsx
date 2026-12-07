@@ -285,7 +285,10 @@ function JoinGate({ code }: { code: string }) {
               Go to the table
             </button>
             <p className="-mt-2 text-sm text-muted-foreground">
-              Dealt in? You’re back in your seat. Otherwise you watch from the rail{alongside}.
+              Dealt in? You’re back in your seat. Otherwise you watch from the rail{alongside}
+              {peek.lateJoin && (peek.freeChairs ?? 0) > 0
+                ? ', and can ask the host for a seat.'
+                : '.'}
             </p>
           </>
         ) : short ? (

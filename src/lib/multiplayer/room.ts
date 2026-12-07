@@ -22,6 +22,12 @@
 // Until they decide they are not placed, and the game does not end while
 // anybody is still deciding. Every buy-in adds one buy-in to the prize.
 //
+// A private live room's host can also let people join once it is dealt
+// (`settings.lateJoin`): somebody watching from the rail asks, and the host
+// accepts or declines when they choose to look. Accepted, they sit down with a
+// fresh buy-in (the starting stack, one more buy-in in the prize) and are dealt
+// in from the next hand.
+//
 // Time comes in as `now` and leaves as `dueAt`: every transition says when the
 // next thing happens (a turn running out, a bot thinking, the next deal) and
 // the server sets one alarm for it. See `tick`.
@@ -160,6 +166,11 @@ export interface RoomSettings {
   rebuys?: RebuyCap
   /** Private live rooms with buy-ins: how long a busted player has to decide. Absent is 15 s. */
   rebuyWait?: RebuyWait
+  /**
+   * Private live rooms: whether somebody watching may ask to join once the game
+   * is dealt. Absent (rooms stored before it, and every other kind) is off.
+   */
+  lateJoin?: boolean
 }
 
 export const DEFAULT_SETTINGS: Omit<RoomSettings, 'seats'> = {
@@ -197,6 +208,11 @@ export interface RoomPlayer {
   place: number | null
   /** Out after the hand in progress: they left under the `out` rule, or the host removed them. */
   standing?: boolean
+  /**
+   * The chips they had when they were taken off the table for `standing`. Their
+   * stack goes to 0 then; this keeps the record of it for the standings.
+   */
+  leftWith?: number
   /** Slow games: the hours their clock stops for. */
   quiet?: Quiet
   /** A move set ahead of their turn. Seen by nobody else. */
@@ -259,6 +275,21 @@ export interface RoomState {
   nextSeat: number
   /** Slow games: the last few finished hands, deck removed, for the catch-up. */
   history?: { index: number; hand: HandState }[]
+  /** People on the rail asking to join a dealt game, oldest first. Absent is none. */
+  requests?: JoinRequest[]
+  /** Accounts whose ask the host declined. They can still watch, but not ask again. */
+  declined?: string[]
+}
+
+/** Somebody watching who has asked the host for a seat in a game already dealt. */
+export interface JoinRequest {
+  /** Names the request at the table. Never the account. */
+  id: string
+  userId: string
+  name: string
+  avatar: AvatarSpec
+  ring: string | null
+  at: number
 }
 
 /** Who is asking to sit down. Name and face come from their own profile. */
@@ -287,6 +318,8 @@ export type RoomError =
   | 'no-watchers'
   /** As many people are watching as may. */
   | 'watch-full'
+  /** The host isn't taking people once the game is dealt. */
+  | 'no-late-join'
 
 export type Result = { ok: true; state: RoomState } | { ok: false; error: RoomError }
 
@@ -364,7 +397,7 @@ export function createRoom(opts: {
   )
 }
 
-function seat(state: RoomState, j: Joiner): RoomState {
+function seat(state: RoomState, j: Joiner, stack = state.startingStack): RoomState {
   const player: RoomPlayer = {
     id: `p${state.nextSeat}`,
     userId: j.userId,
@@ -372,7 +405,7 @@ function seat(state: RoomState, j: Joiner): RoomState {
     avatar: j.avatar,
     ring: j.ring,
     bot: false,
-    stack: state.startingStack,
+    stack,
     connected: true,
     left: false,
     timeouts: 0,
@@ -558,7 +591,9 @@ export function setSpectators(state: RoomState, userId: string, allow: boolean):
   if (state.kind !== 'private' || state.hostUserId !== userId) return fail('not-host')
   if (state.phase === 'closed') return fail('closed')
   if ((state.settings.spectators !== false) === allow) return ok(state)
-  return ok(bump({ ...state, settings: { ...state.settings, spectators: allow } }))
+  // Turning watching off sends the rail away, and anybody asking with it.
+  const requests = allow ? state.requests : undefined
+  return ok(bump({ ...state, settings: { ...state.settings, spectators: allow }, requests }))
 }
 
 /**
@@ -570,7 +605,128 @@ export function banWatcher(state: RoomState, userId: string, targetUserId: strin
   // A seated person is removed with `kick`, which also deals with their seat.
   if (targetUserId === userId || playerFor(state, targetUserId)) return fail('illegal')
   if (state.banned.includes(targetUserId)) return ok(state)
-  return ok(bump({ ...state, banned: [...state.banned, targetUserId] }))
+  return ok(
+    bump({
+      ...withoutRequest(state, targetUserId),
+      banned: [...state.banned, targetUserId],
+    }),
+  )
+}
+
+// --- late joins ----------------------------------------------------------------
+//
+// With the host's rule on, somebody watching a dealt private live room can ask
+// for a seat. The ask sits in `requests` until the host looks: nothing pops up
+// at the table, so a host in the middle of a hand is never interrupted. Accept
+// seats them with a fresh buy-in, dealt in from the next hand; decline is for
+// this game (they can still watch). An ask goes when its socket does.
+
+/** Asks waiting at one room at most. */
+export const MAX_REQUESTS = 10
+
+/** Whether this room takes people once dealt: a private live room with the host's rule on. */
+export function lateJoinOn(state: Pick<RoomState, 'kind' | 'settings'>): boolean {
+  return state.kind === 'private' && state.settings.lateJoin === true
+}
+
+/**
+ * Chairs nobody is using. Somebody knocked out has left theirs (the felt only
+ * draws who is dealt in), so a full table that has lost a player has room.
+ * Anybody deciding on a buy-in still holds theirs.
+ */
+export function freeChairs(state: Pick<RoomState, 'players' | 'maxSeats'>): number {
+  return state.maxSeats - state.players.filter((p) => p.place === null).length
+}
+
+function withoutRequest(state: RoomState, userId: string): RoomState {
+  if (!state.requests?.some((r) => r.userId === userId)) return state
+  const requests = state.requests.filter((r) => r.userId !== userId)
+  return { ...state, requests: requests.length > 0 ? requests : undefined }
+}
+
+/** The host lets people ask to join once dealt, or stops it. Any time, like watching. */
+export function setLateJoin(state: RoomState, userId: string, allow: boolean): Result {
+  if (state.kind !== 'private' || state.hostUserId !== userId) return fail('not-host')
+  if (state.phase === 'closed') return fail('closed')
+  if (lateJoinOn(state) === allow) return ok(state)
+  return ok(
+    bump({
+      ...state,
+      settings: { ...state.settings, lateJoin: allow },
+      // Turning it off answers everybody still asking.
+      ...(allow ? {} : { requests: undefined }),
+    }),
+  )
+}
+
+/** Somebody watching asks for a seat. Asking twice is the one ask. */
+export function askToJoin(state: RoomState, j: Joiner, now: number): Result {
+  if (state.phase !== 'playing') return fail(state.phase === 'lobby' ? 'illegal' : 'closed')
+  if (!lateJoinOn(state)) return fail('no-late-join')
+  if (state.banned.includes(j.userId)) return fail('kicked')
+  if (state.hostUserId && state.blocks[state.hostUserId]?.includes(j.userId)) return fail('kicked')
+  if (playerFor(state, j.userId)) return fail('illegal')
+  if (state.declined?.includes(j.userId)) return fail('illegal')
+  const requests = state.requests ?? []
+  if (requests.some((r) => r.userId === j.userId)) return ok(state)
+  if (freeChairs(state) <= 0 || requests.length >= MAX_REQUESTS) return fail('full')
+  const request: JoinRequest = {
+    // Version is bumped on every change, so it never names two asks.
+    id: `r${state.version}`,
+    userId: j.userId,
+    name: j.name,
+    avatar: j.avatar,
+    ring: j.ring,
+    at: now,
+  }
+  return ok(bump({ ...state, requests: [...requests, request] }))
+}
+
+/** Take an ask back, or its socket went. */
+export function cancelAsk(state: RoomState, userId: string): Result {
+  const next = withoutRequest(state, userId)
+  return ok(next === state ? state : bump(next))
+}
+
+/**
+ * The host answers an ask. Yes seats them with a fresh buy-in, dealt in from
+ * the next hand; everybody already knocked out finishes one place lower, since
+ * they went out before the newcomer. No is for this game.
+ */
+export function answerAsk(
+  state: RoomState,
+  userId: string,
+  requestId: string,
+  accept: boolean,
+  now: number,
+): Result {
+  if (state.kind !== 'private' || state.hostUserId !== userId) return fail('not-host')
+  if (state.phase !== 'playing') return fail('illegal')
+  const request = state.requests?.find((r) => r.id === requestId)
+  if (!request) return fail('illegal')
+  const rest = withoutRequest(state, request.userId)
+  if (!accept) {
+    return ok(bump({ ...rest, declined: [...(state.declined ?? []), request.userId] }))
+  }
+  if (freeChairs(state) <= 0) return fail('full')
+  if (playerFor(state, request.userId) || state.banned.includes(request.userId)) {
+    return ok(bump(rest))
+  }
+  const seated = seat(
+    {
+      ...rest,
+      players: rest.players.map((p) => (p.place === null ? p : { ...p, place: p.place + 1 })),
+    },
+    request,
+    buyInChips(state),
+  )
+  const next: RoomState = {
+    ...seated,
+    // A game for fun has no prize; otherwise the newcomer's buy-in goes into it.
+    prize: state.settings.forRoll ? state.prize + state.buyIn : state.prize,
+  }
+  // A table waiting on somebody's buy-in with one player left has two again.
+  return ok(next.dueKind === 'rebuy' ? waitOrDeal(next, now) : bump(next))
 }
 
 /** The host changes the table before the deal. Anything out of range is refused whole. */
@@ -599,6 +755,10 @@ export function configure(state: RoomState, userId: string, patch: Partial<RoomS
   if (settings.rebuyWait !== undefined) {
     if (!REBUY_WAITS.includes(settings.rebuyWait)) return fail('bad-settings')
     if (state.kind !== 'private') return fail('bad-settings')
+  }
+  if (settings.lateJoin !== undefined) {
+    if (typeof settings.lateJoin !== 'boolean') return fail('bad-settings')
+    if (state.kind !== 'private' && settings.lateJoin) return fail('bad-settings')
   }
   if (
     !Number.isInteger(settings.seats) ||
@@ -811,7 +971,7 @@ function release(state: RoomState): RoomState {
   ).length
   const placeOf = new Map(going.map((p, i) => [p.id, staying + 1 + i]))
   const players = state.players.map((p) =>
-    placeOf.has(p.id) ? { ...p, stack: 0, place: placeOf.get(p.id)! } : p,
+    placeOf.has(p.id) ? { ...p, stack: 0, leftWith: p.stack, place: placeOf.get(p.id)! } : p,
   )
   return { ...state, players }
 }
@@ -831,7 +991,11 @@ function endOrWait(state: RoomState, now: number): RoomState {
     return schedule(state, Math.min(...deciding.map((p) => p.rebuyUntil!)), 'rebuy')
   }
   const players = state.players.map((p) => (p.place === null ? { ...p, place: 1 } : p))
-  return schedule({ ...state, players, phase: 'finished' }, finishedExpiry(state, now), 'expire')
+  return schedule(
+    { ...state, players, phase: 'finished', requests: undefined },
+    finishedExpiry(state, now),
+    'expire',
+  )
 }
 
 // --- buy-ins -----------------------------------------------------------------

@@ -29,12 +29,22 @@ export interface SeatView {
   /** Out after the hand in progress. */
   standing: boolean
   place: number | null
+  /** Removed, or left under the `out` rule: the chips they had when they went. */
+  leftWith: number | null
   /** Buy-ins taken after the first. */
   rebuys: number
   /** Busted and deciding whether to buy back in, until this server time. */
   rebuyUntil: number | null
   /** Slow games: their quiet hours, so the table can show them asleep. */
   quiet?: Quiet
+}
+
+/** Somebody on the rail asking to join a dealt game. Only the host is sent these. */
+export interface RequestView {
+  id: string
+  name: string
+  avatar: AvatarSpec
+  at: number
 }
 
 /** Somebody watching from the rail. `id` names the socket, never the account. */
@@ -84,6 +94,10 @@ export interface RoomView {
   history: { index: number; hand: HandState }[]
   /** Who is watching from the rail. Private rooms only; empty everywhere else. */
   watchers: WatcherView[]
+  /** Asks to join the dealt game, oldest first. The host's alone; empty for everybody else. */
+  requests: RequestView[]
+  /** Somebody on the rail: whether they have asked to join, and whether the host said no. */
+  ask: 'none' | 'asked' | 'declined'
 }
 
 /** Whose cards are face up for everybody: the players a showdown turned over. */
@@ -155,6 +169,7 @@ export function viewFor(
       left: p.left,
       standing: p.standing === true,
       place: p.place,
+      leftWith: p.leftWith ?? null,
       rebuys: p.rebuys ?? 0,
       rebuyUntil: p.rebuyUntil ?? null,
       ...(state.kind === 'slow' && p.quiet ? { quiet: p.quiet } : {}),
@@ -173,5 +188,23 @@ export function viewFor(
     // Picked field by field: the server's own record of a watcher carries their
     // account, and that must never ride along.
     watchers: watchers.map((w) => ({ id: w.id, name: w.name, avatar: w.avatar })),
+    // Picked field by field too: an ask carries the asker's account.
+    requests:
+      me !== undefined && state.hostUserId === me.userId && state.phase === 'playing'
+        ? (state.requests ?? []).map((r) => ({
+            id: r.id,
+            name: r.name,
+            avatar: r.avatar,
+            at: r.at,
+          }))
+        : [],
+    ask:
+      !userId || me
+        ? 'none'
+        : state.requests?.some((r) => r.userId === userId)
+          ? 'asked'
+          : state.declined?.includes(userId)
+            ? 'declined'
+            : 'none',
   }
 }

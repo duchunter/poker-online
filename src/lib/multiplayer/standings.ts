@@ -6,7 +6,9 @@
 // room with buy-ins, by net result instead: chips less every chip bought after
 // the first buy-in, so 3,000 after two buy-ins is behind 2,500 after none.
 // Somebody busted and deciding on a buy-in is still in, on 0 chips.
-// Out: below everybody still in, by the place the room gave them.
+// Out: below everybody still in, by the place the room gave them. Somebody
+// removed, or who left under the `out` rule, keeps their place but shows the
+// chips they had when they went.
 
 import type { SeatView } from './view'
 
@@ -26,9 +28,12 @@ export interface Standing {
   share: number
   /** Knocked out (or finished): `rank` is their place. */
   out: boolean
+  /** Out with chips (removed, or left under the `out` rule): how many. Null otherwise. */
+  leftWith: number | null
 }
 
-type Seat = Pick<SeatView, 'id' | 'stack' | 'place'> & Partial<Pick<SeatView, 'rebuys'>>
+type Seat = Pick<SeatView, 'id' | 'stack' | 'place'> &
+  Partial<Pick<SeatView, 'rebuys' | 'leftWith'>>
 
 /**
  * Rank the seats. `live` overrides a seat's chips, for a hand that has just
@@ -65,6 +70,7 @@ export function standings(
       net: p.net,
       share: total > 0 ? p.chips / total : 0,
       out: false,
+      leftWith: null,
     })
   })
 
@@ -82,6 +88,7 @@ export function standings(
       net: 0,
       share: 0,
       out: true,
+      leftWith: p.leftWith ?? null,
     })
   }
 

@@ -14,6 +14,7 @@ import {
   DEPTH_CHOICES,
   ENDING_CHOICES,
   ENDING_HAND_CHOICES,
+  LATE_JOIN_CHOICES,
   LEAVING_CHOICES,
   MOVE_CHOICES,
   PACE_CHOICES,
@@ -72,7 +73,7 @@ export function RoomRulesDialog({
 export function settingsForPace(settings: RoomSettings, pace: Pace): RoomSettings {
   if (pace === 'slow') {
     // A slow game has no buy-ins: deciding on one would take hours.
-    const { rebuys: _r, rebuyWait: _w, ...rest } = settings
+    const { rebuys: _r, rebuyWait: _w, lateJoin: _l, ...rest } = settings
     return {
       ...rest,
       seats: Math.min(settings.seats, 4) === settings.seats ? settings.seats : 2,
@@ -280,6 +281,14 @@ export function SettingsList({
               />
             </Row>
           )}
+          <Row label="Joining after the deal">
+            <Choice<boolean>
+              value={settings.lateJoin === true}
+              options={LATE_JOIN_CHOICES}
+              onPick={(lateJoin) => set({ lateJoin })}
+              editable={editable}
+            />
+          </Row>
         </>
       )}
     </div>

@@ -105,6 +105,12 @@ export function StandingsList({
                   />
                 </div>
               )}
+              {r.out && r.leftWith !== null && (
+                // Removed, or left under the `out` rule: what they walked away with.
+                <div className="mt-0.5 text-3xs tabular-nums text-muted-foreground">
+                  Left with {r.leftWith.toLocaleString()} chips
+                </div>
+              )}
             </div>
             <span className="shrink-0 text-right text-sm tabular-nums text-muted-foreground">
               {!r.out

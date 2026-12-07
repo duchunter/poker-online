@@ -75,6 +75,14 @@ export type ClientMessage =
   | { t: 'rebuy' }
   /** Busted in a room with buy-ins: no buy-in, you are out. */
   | { t: 'no-rebuy' }
+  /** The host lets people ask to join once the game is dealt, or stops it. */
+  | { t: 'late-join'; allow: boolean }
+  /** Watching a dealt game: ask the host for a seat. */
+  | { t: 'ask' }
+  /** Take the ask back. */
+  | { t: 'unask' }
+  /** The host accepts or declines an ask. */
+  | { t: 'answer'; id: string; accept: boolean }
   | { t: 'ping' }
 
 export type ServerError =
@@ -100,6 +108,8 @@ export type ServerError =
   | 'no-watchers'
   /** As many people are watching as may. */
   | 'watch-full'
+  /** The host isn't taking people once the game is dealt. */
+  | 'no-late-join'
 
 export type ServerMessage =
   /** `now` is the server's clock, so a turn timer can be drawn without trusting the device's. */
@@ -268,6 +278,10 @@ function parseSettings(v: unknown): Partial<RoomSettings> | null {
     if (!REBUY_WAITS.includes(v.rebuyWait as RebuyWait)) return null
     out.rebuyWait = v.rebuyWait as RebuyWait
   }
+  if ('lateJoin' in v) {
+    if (typeof v.lateJoin !== 'boolean') return null
+    out.lateJoin = v.lateJoin
+  }
   if ('moveHours' in v) {
     if (!MOVE_HOURS.includes(v.moveHours as MoveHours)) return null
     out.moveHours = v.moveHours as MoveHours
@@ -309,6 +323,8 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
     case 'seen':
     case 'rebuy':
     case 'no-rebuy':
+    case 'ask':
+    case 'unask':
     case 'ping':
       return { t: m.t }
     case 'bots':
@@ -339,6 +355,12 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
       return typeof m.allow === 'boolean' ? { t: 'spectators', allow: m.allow } : null
     case 'unwatch':
       return isStr(m.id, 12) ? { t: 'unwatch', id: m.id } : null
+    case 'late-join':
+      return typeof m.allow === 'boolean' ? { t: 'late-join', allow: m.allow } : null
+    case 'answer':
+      return isStr(m.id, 12) && typeof m.accept === 'boolean'
+        ? { t: 'answer', id: m.id, accept: m.accept }
+        : null
     case 'signal':
       return isStr(m.to, 12) && JSON.stringify(m.data ?? null).length <= MAX_SIGNAL
         ? { t: 'signal', to: m.to, data: m.data }

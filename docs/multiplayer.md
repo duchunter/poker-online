@@ -242,7 +242,8 @@ the lobby, or once it is dealt. Quick match and slow games can't be watched (`ca
   a kick: they can't watch again or sit down. The host's blocks also keep people from watching.
 - **Player or watcher, before the deal.** The join screen offers **Join** and **Just watch**
   while a lobby has a free chair, and **Watch** once it is full. After the deal it is watch only
-  (the game is a sit-and-go). Somebody watching a lobby gets **Take a seat** while a chair is
+  (the game is a sit-and-go), unless the host allows late joins (see
+  [Late joins](#late-joins-2026-12-07)). Somebody watching a lobby gets **Take a seat** while a chair is
   free and they can cover the buy-in: a fresh hello without `watch`, which the server seats in
   place of the watching socket. No server change was needed for it.
 - **At most 20** watch a room at once (`MAX_WATCHERS`, `watch-full`).
@@ -297,6 +298,32 @@ and not quick match (no host). Rooms stored before it count as Off.
   The peek carries `rebuys`, so the join screen says "up to 2 buy-ins".
 
 Tested in `tests/multiplayerRebuy.test.ts`. Needs `pnpm rooms:deploy`: the server runs the
+reducer.
+
+## Late joins (2026-12-07)
+
+A private live room's host can let people join a game already dealt: **Joining after the deal**
+in the room's rules (Off by default, **Host approves**), or the **Let people ask to join** switch
+behind the person-plus button in the table's bar, any time. Not slow games, not quick match.
+Rooms stored before it count as off.
+
+- **Asking:** somebody watching from the rail gets **Ask to join** beside Leave while a chair is
+  free (`freeChairs`: knocked-out players have left theirs) and their Roll covers the buy-in.
+  Asks come from the rail, so turning the switch on with watching off turns watching on too.
+- **On demand for the host:** nothing pops up and nothing plays. The bar button shows a count;
+  the host opens it when they choose and picks **Let in** or **Decline** for each ask.
+- **Let in** (`answerAsk`): seated with a fresh buy-in (the starting stack at the room's depth),
+  one more buy-in in the prize, dealt in from the next hand. Their watching socket becomes the
+  seat's (`rooms/src/room.ts`, `answer`), and the ledger charges the buy-in the first time their
+  device sees them seated. Everybody already knocked out finishes one place lower.
+- **Decline** is for this game: they can keep watching but not ask again (`declined`).
+- **An ask goes** when its socket does, when they cancel it, when the host turns the switch or
+  watching off, or when the game ends. At most `MAX_REQUESTS` (10) wait at once.
+- The host's view carries `requests` (id, name, face, never the account); everybody else's is
+  empty. A watcher's view carries `ask`: `none`, `asked` or `declined`. The peek carries
+  `lateJoin` and `freeChairs` for the join screen.
+
+Tested in `tests/multiplayerLateJoin.test.ts`. Needs `pnpm rooms:deploy`: the server runs the
 reducer.
 
 ## Reporting, blocking and muting (2026-10-11)

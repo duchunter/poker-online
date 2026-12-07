@@ -138,6 +138,10 @@ export interface RoomPeek {
   spectators?: boolean
   /** How many are watching now. */
   watching?: number
+  /** Whether somebody watching may ask to join once dealt. Absent from an older server. */
+  lateJoin?: boolean
+  /** Chairs nobody is using, knocked-out players' included. */
+  freeChairs?: number
 }
 
 export async function peekRoom(code: string): Promise<RoomPeek | null> {

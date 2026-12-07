@@ -74,6 +74,13 @@ interface RoomStore {
   setSpectators: (allow: boolean) => void
   /** The host removes somebody watching, for good. */
   unwatch: (id: string) => void
+  /** The host lets people ask to join once the game is dealt, or stops it. */
+  setLateJoin: (allow: boolean) => void
+  /** On the rail of a dealt game: ask the host for a seat, or take the ask back. */
+  ask: () => void
+  unask: () => void
+  /** The host accepts or declines an ask. */
+  answer: (id: string, accept: boolean) => void
   report: (id: string, reason: ReportReason) => void
   block: (id: string) => void
   setMedia: (media: MediaState) => void
@@ -373,6 +380,10 @@ export const useRoom = create<RoomStore>((set, get) => {
     kick: (id) => send({ t: 'kick', id }),
     setSpectators: (allow) => send({ t: 'spectators', allow }),
     unwatch: (id) => send({ t: 'unwatch', id }),
+    setLateJoin: (allow) => send({ t: 'late-join', allow }),
+    ask: () => send({ t: 'ask' }),
+    unask: () => send({ t: 'unask' }),
+    answer: (id, accept) => send({ t: 'answer', id, accept }),
     report: (id, reason) => send({ t: 'report', id, reason }),
     block: (id) => send({ t: 'block', id }),
     setMedia: (media) => send({ t: 'media', media }),
