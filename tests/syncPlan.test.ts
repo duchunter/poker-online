@@ -46,6 +46,7 @@ function profile(over: Partial<ProfileData> = {}): ProfileData {
     handCoaching: true,
     haptics: false,
     dramaticAnimation: true,
+    chatBubbles: true,
     daily: null,
     owned: [],
     deckFace: 'classic',

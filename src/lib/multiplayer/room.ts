@@ -112,9 +112,10 @@ export type RebuyWait = (typeof REBUY_WAITS)[number]
 /**
  * An open decision still closes after this long, as a no, so somebody who
  * walks away without leaving can't hold a heads-up table forever. The host can
- * also remove them, which closes it at once.
+ * also remove them, which closes it at once. Two hours, as long as an idle
+ * room lasts (its own number, so the two can be tuned apart).
  */
-export const REBUY_OPEN_MS = IDLE_EXPIRE_MS
+export const REBUY_OPEN_MS = 2 * 60 * 60 * 1000
 /** The next deal after a buy-in the table was waiting on. */
 export const REBUY_DEAL_MS = 1_500
 

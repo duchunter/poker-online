@@ -58,6 +58,7 @@ import { PlayerSheet } from './PlayerSheet'
 import { PreActions } from './PreActions'
 import { RebuyDialog } from './RebuyDialog'
 import { AskToJoin, JoinRequestsButton } from './JoinRequests'
+import { ChatButton, SeatBubble } from './Chat'
 import { RailButton } from './Rail'
 import { RoomRulesDialog } from './RoomSettings'
 import { StandingsButton, StandingsList } from './Standings'
@@ -237,6 +238,7 @@ export function RoomTable({
     const seat = meta.get(p.id)
     if (!seat) return null
     const x = Number.parseFloat(positions[i].left)
+    const y = Number.parseFloat(positions[i].top)
     // At a slow table being offline is normal; asleep is worth saying.
     const asleep = slow && !seat.left && inQuiet(now, seat.quiet)
     const away = !seat.bot && (seat.left || (!slow && !seat.connected) || asleep)
@@ -244,7 +246,8 @@ export function RoomTable({
     return (
       <div
         key={p.id}
-        className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
+        // A seat saying something comes up over its neighbours, so its bubble isn't covered.
+        className="absolute z-20 -translate-x-1/2 -translate-y-1/2 has-[[data-bubble]]:z-30"
         style={positions[i]}
       >
         <FeltSeat
@@ -279,6 +282,13 @@ export function RoomTable({
             {seat.left ? 'Left' : asleep ? 'Asleep' : 'Away'}
           </span>
         )}
+        {/* Seats along the top of the felt say it beside them, towards the
+            middle, clear of the bar and of their name. */}
+        <SeatBubble
+          seatId={p.id}
+          side={y >= 30 ? 'above' : x > 58 ? 'left' : 'right'}
+          compact={isMobile || packed}
+        />
       </div>
     )
   })
@@ -373,6 +383,7 @@ export function RoomTable({
                 {live && !isMobile && <MediaControls bar />}
                 <RailButton view={view} />
                 <JoinRequestsButton view={view} />
+                <ChatButton view={view} />
                 {slow && (
                   <AppBarAction
                     label="Table rules"
@@ -458,7 +469,8 @@ export function RoomTable({
                   }}
                 />
               </div>
-              <div className={cn('flex', isMobile ? 'flex-1 basis-0' : 'w-44')}>
+              <div className={cn('relative flex', isMobile ? 'flex-1 basis-0' : 'w-44')}>
+                <SeatBubble seatId={hero.id} compact={isMobile} />
                 <HeroPanel
                   hero={hero}
                   avatar={me.avatar}

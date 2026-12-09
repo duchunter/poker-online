@@ -19,6 +19,7 @@ import {
   tick,
   timeoutAction,
   AWAY_TURN_MS,
+  MAX_ROOM_SEATS,
   TURN_MS,
   type Joiner,
   type Result,
@@ -419,9 +420,13 @@ test('the host sets the table before the deal, within range, and nobody else can
   t.is(s.settings.depth, 2)
   const guest = configure(s, 'user-1', { seats: 3 })
   t.is(!guest.ok && guest.error, 'not-host')
-  // Never smaller than the people already sitting, never past eight.
+  // Never smaller than the people already sitting, never past the table's most.
   t.is((configure(s, 'user-0', { seats: 1 }) as { error?: string }).error, 'bad-settings')
-  t.is((configure(s, 'user-0', { seats: 9 }) as { error?: string }).error, 'bad-settings')
+  t.true(configure(s, 'user-0', { seats: MAX_ROOM_SEATS }).ok)
+  t.is(
+    (configure(s, 'user-0', { seats: MAX_ROOM_SEATS + 1 }) as { error?: string }).error,
+    'bad-settings',
+  )
   s = must(start(s, 'user-0', 0, mulberry32(30)))
   t.is((configure(s, 'user-0', { depth: 3 }) as { error?: string }).error, 'started')
 })

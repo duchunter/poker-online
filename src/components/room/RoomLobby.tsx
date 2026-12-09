@@ -32,6 +32,7 @@ import { useRoom } from '@/store/room'
 import { PlayerSheet } from './PlayerSheet'
 import { PushPrompt } from './PushPrompt'
 import { RailButton } from './Rail'
+import { ChatButton } from './Chat'
 import { RoomRulesDialog } from './RoomSettings'
 import {
   CameraToggle,
@@ -164,6 +165,7 @@ export function RoomLobby({
             <>
               {live && !isMobile && <MediaControls bar />}
               <RailButton view={view} />
+              <ChatButton view={view} />
               <AppBarAction
                 label="Table rules"
                 onClick={() => {

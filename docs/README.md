@@ -56,6 +56,7 @@ If you change how it *looks*, you stay in components + theme tokens.
   account (file / copyable code / scan-to-phone QR), an optional account for
   cross-device sync ([sync.md](./sync.md)), and multiplayer: private rooms with a code
   (camera and mic) and quick match, on a separate room server ([multiplayer.md](./multiplayer.md)).
-- **Explicitly out of scope (for now):** public lobbies and chat, accounts as identity, real money,
+- **Explicitly out of scope (for now):** public lobbies (rooms have a live-only table chat:
+  see [multiplayer.md](./multiplayer.md#table-chat-2026-12-09)), accounts as identity, real money,
   cash games, non-Hold'em variants.
 - See the repo root [`PLAN.md`](../PLAN.md) for the original plan and rationale.

@@ -176,6 +176,11 @@ export interface ProfileState {
   /** Short vibration on the physical moments (see lib/haptics). Off by default. */
   haptics: boolean
   dramaticAnimation: boolean
+  /**
+   * Table chat in a multiplayer room also shows as a bubble over the speaker's
+   * seat. On by default; off keeps chat in its list only.
+   */
+  chatBubbles: boolean
   /** The most recent Daily Deal played (only today's gates anything). */
   daily: DailyRecord | null
   /** Consecutive UTC days with a hand played at any table, and the longest run (lib/streak). */
@@ -311,6 +316,7 @@ export interface ProfileState {
   setShowOdds: (value: boolean) => void
   setHaptics: (value: boolean) => void
   setDramaticAnimation: (value: boolean) => void
+  setChatBubbles: (value: boolean) => void
   /** Buy a Chip Shop item: deducts the price, records ownership. No-op if owned or short. */
   buyItem: (id: string, price: number) => void
   setDeckFace: (id: string) => void
@@ -354,7 +360,7 @@ export interface ProfileState {
 /** The dealer button everybody starts with — free, and the one already on the table. */
 const DEFAULT_DEALER_BUTTON = DEALER_BUTTONS[0].id
 
-export const PERSIST_VERSION = 27
+export const PERSIST_VERSION = 28
 const PERSIST_KEY = 'pip.profile'
 
 /** A kind you have never answered a spot from. */
@@ -389,6 +395,7 @@ export const useProfile = create<ProfileState>()(
       showOdds: true,
       haptics: false,
       dramaticAnimation: true,
+      chatBubbles: true,
       daily: null,
       streak: emptyStreak(),
       owned: [],
@@ -509,6 +516,7 @@ export const useProfile = create<ProfileState>()(
       setShowOdds: (value) => set({ showOdds: value }),
       setHaptics: (value) => set({ haptics: value }),
       setDramaticAnimation: (value) => set({ dramaticAnimation: value }),
+      setChatBubbles: (value) => set({ chatBubbles: value }),
       buyItem: (id, price) =>
         set((s) => {
           // Spending never moves peakRoll — rank is about winnings, not thrift.
@@ -618,6 +626,7 @@ export const useProfile = create<ProfileState>()(
           showOdds: true,
           haptics: false,
           dramaticAnimation: true,
+          chatBubbles: true,
           daily: null,
           streak: emptyStreak(),
           owned: [],
@@ -801,6 +810,8 @@ export function migrateProfile(persisted: unknown, fromVersion: number): Profile
   // seeing it until they do.
   if (fromVersion < 26) s.showOdds = true
   if (fromVersion < 27) s.dramaticAnimation = true
+  // v27 → v28: chat bubbles over the seats in a room. On, as for a new profile.
+  if (fromVersion < 28) s.chatBubbles = true
   return s
 }
 

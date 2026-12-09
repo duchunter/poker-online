@@ -20,6 +20,7 @@ import type {
   ServerMessage,
 } from '@/lib/multiplayer/protocol'
 import type { RoomView } from '@/lib/multiplayer/view'
+import { appendChat, cleanChat, type ChatLine } from '@/lib/multiplayer/chat'
 import type { Action } from '@/lib/poker/engine'
 import { cuesFor } from '@/lib/multiplayer/cues'
 import { haptics } from '@/lib/haptics'
@@ -48,6 +49,16 @@ interface RoomStore {
   pending: boolean
   /** On the rail: in the room to watch, with no seat. Asked for again on every reconnect. */
   watching: boolean
+  /**
+   * Table chat heard since you came into this room, oldest first. Live only:
+   * the server keeps none, so it starts empty in each room. Kept across a
+   * reconnect to the same room.
+   */
+  chat: ChatLine[]
+  /** The chat list is open. Kept here so it stays open from the lobby to the deal. */
+  chatOpen: boolean
+  /** The server time of the last line you have had the chance to read, for the unread dot. */
+  chatSeen: number
   /** Sit down at (or come back to) a room, or with `watch`, watch it from the rail. */
   enter: (code: string, opts?: { watch?: boolean }) => void
   /** Stand up: the seat is freed before the deal, folded for after it. */
@@ -85,6 +96,9 @@ interface RoomStore {
   block: (id: string) => void
   setMedia: (media: MediaState) => void
   signal: (to: string, data: unknown) => void
+  /** Say something at the table. Returns false when there was nothing to send. */
+  sendChat: (text: string) => boolean
+  setChatOpen: (open: boolean) => void
   clearError: () => void
 }
 
@@ -157,6 +171,9 @@ function deviceQuiet(): Quiet | undefined {
     return undefined
   }
 }
+
+/** How long chat waits after the server says slow down: its limit's refill time. */
+const CHAT_COOLDOWN_MS = 1_500
 
 /** The server said no for a reason a retry will not change. */
 const FINAL_CLOSE = new Set([4000, 4001, 4004, 1000])
@@ -285,6 +302,12 @@ export const useRoom = create<RoomStore>((set, get) => {
           }
           return onView(msg.view, msg.now)
         case 'error':
+          // Too much chat: the picker stands down for as long as the limit takes to come back.
+          if (msg.error === 'slow-down') {
+            setTimeout(() => {
+              if (get().error === 'slow-down') set({ error: null })
+            }, CHAT_COOLDOWN_MS)
+          }
           // A refused move gives the buttons back.
           return set({ error: msg.error, pending: false })
         case 'media':
@@ -294,6 +317,12 @@ export const useRoom = create<RoomStore>((set, get) => {
         case 'reported':
           // The sheet has already thanked them; this is the server agreeing.
           return
+        case 'chat': {
+          if (get().code !== code) return
+          const chat = appendChat(get().chat, msg.line)
+          // Open, it is read as it arrives.
+          return set(get().chatOpen ? { chat, chatSeen: msg.line.at } : { chat })
+        }
         case 'signal':
           for (const l of signalListeners) l(msg.from, msg.data)
           return
@@ -328,6 +357,9 @@ export const useRoom = create<RoomStore>((set, get) => {
     session: 0,
     pending: false,
     watching: false,
+    chat: [],
+    chatOpen: false,
+    chatSeen: 0,
 
     enter: (code, opts) => {
       const watching = opts?.watch === true
@@ -343,6 +375,8 @@ export const useRoom = create<RoomStore>((set, get) => {
         iceServers: [],
         won: false,
         watching,
+        // A new room is a new conversation; the same room keeps what was said.
+        ...(get().code === code ? {} : { chat: [], chatOpen: false, chatSeen: 0 }),
       })
       void open(code)
     },
@@ -350,12 +384,32 @@ export const useRoom = create<RoomStore>((set, get) => {
     leave: () => {
       send({ t: 'leave' })
       teardown()
-      set({ code: null, connection: 'idle', view: null, media: {}, error: null, watching: false })
+      set({
+        code: null,
+        connection: 'idle',
+        view: null,
+        media: {},
+        error: null,
+        watching: false,
+        chat: [],
+        chatOpen: false,
+        chatSeen: 0,
+      })
     },
 
     exit: () => {
       teardown()
-      set({ code: null, connection: 'idle', view: null, media: {}, error: null, watching: false })
+      set({
+        code: null,
+        connection: 'idle',
+        view: null,
+        media: {},
+        error: null,
+        watching: false,
+        chat: [],
+        chatOpen: false,
+        chatSeen: 0,
+      })
     },
 
     act: (action) => {
@@ -388,6 +442,17 @@ export const useRoom = create<RoomStore>((set, get) => {
     block: (id) => send({ t: 'block', id }),
     setMedia: (media) => send({ t: 'media', media }),
     signal: (to, data) => send({ t: 'signal', to, data }),
+    sendChat: (text) => {
+      const clean = cleanChat(text)
+      if (!clean || socket?.readyState !== WebSocket.OPEN) return false
+      if (get().error === 'slow-down') set({ error: null })
+      send({ t: 'chat', text: clean })
+      return true
+    },
+    setChatOpen: (open) => {
+      const last = get().chat.at(-1)?.at ?? 0
+      set({ chatOpen: open, chatSeen: Math.max(get().chatSeen, last) })
+    },
     clearError: () => set({ error: null }),
   }
 })

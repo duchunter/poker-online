@@ -49,6 +49,7 @@ export function SettingsDialog({
           <HapticsSection />
           <DramaticAnimationSection />
           <TableTalkSection />
+          <ChatBubblesSection />
           <HandCoachingSection />
           <OddsSection />
           <SlowGamesSection />
@@ -178,6 +179,23 @@ function DramaticAnimationSection() {
     <ToggleRow
       label="Dramatic animation"
       hint="Community cards drop onto the felt. Higher ranks make neighboring cards hop higher."
+      checked={enabled}
+      onChange={() => {
+        sound.play('tap')
+        setEnabled(!enabled)
+      }}
+    />
+  )
+}
+
+/** Room chat drawn over the speaker's seat. The list (U) is there either way. */
+function ChatBubblesSection() {
+  const enabled = useProfile((s) => s.chatBubbles)
+  const setEnabled = useProfile((s) => s.setChatBubbles)
+  return (
+    <ToggleRow
+      label="Chat bubbles"
+      hint="In a multiplayer room, what people say shows over their seat for a moment."
       checked={enabled}
       onChange={() => {
         sound.play('tap')

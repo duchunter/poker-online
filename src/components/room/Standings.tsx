@@ -214,7 +214,7 @@ export function StandingsButton({ view, hand }: { view: RoomView; hand?: RoomVie
                   (view.settings.rebuys ?? 0) !== 0 ? ' · ranked by chips less buy-ins' : ''
                 }`}
           </p>
-          <StandingsList view={view} hand={hand} className="max-h-[60vh] overflow-y-auto" />
+          <StandingsList view={view} hand={hand} className="max-h-[60vh] min-h-0 overflow-y-auto" />
         </DialogContent>
       </Dialog>
     </>

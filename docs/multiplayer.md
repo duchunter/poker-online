@@ -192,6 +192,33 @@ Over its last 10 seconds (the last 5 of a 15-second clock, and all of an away se
 nothing moves; the last 5 are red with a soft `tick` each second, and the tab's title counts
 down too. Slow games keep their hours in words in the app bar instead.
 
+## Table chat (2026-12-09)
+
+Every room (private, quick match and slow) has a text chat. The chat button in the table's bar, or
+**U** on a keyboard, opens the list; anything said by somebody seated also shows for a few seconds
+as a bubble beside their seat. **Settings → Chat bubbles** turns the bubbles off (the list stays).
+
+- **Live only.** The room passes each line to everybody in the room at that moment and keeps
+  nothing: no history, no storage. A refresh in the same tab keeps what this tab heard; anybody
+  arriving later starts with an empty list. The panel says so.
+- **Who:** everybody seated, and watchers on the rail. A watcher's line shows in the list only,
+  marked "watching", because there is no seat for a bubble.
+- **80 characters** (`MAX_CHAT`, `lib/multiplayer/chat.ts`), so a bubble never covers the felt.
+  `cleanChat` collapses whitespace and strips control, zero-width and bidi characters; the parser
+  drops a line that is empty or too long rather than cutting it.
+- **Limits:** a burst of 4 lines, then one every 1.5 s per socket, on top of the general rate
+  limit. Past that the sender gets `slow-down`, which the panel shows.
+- **Blocks apply.** Somebody blocked with the speaker, either way round, is not sent the line.
+- **Quick messages** (`lib/multiplayer/quickChat.ts`): a picker above the box, put away with the
+  smiley button, with three tabs, the last one remembered on the device. **Emoji** (16, none about
+  money or casinos), **Gamer** (GG, Nice try, LOL, OMG, WTF, Noob, Skill issue, Get rekt, AFK,
+  I lagged) and **Bard**, the same terms as Shakespeare would say them, each shown beside its
+  everyday term. A tap sends at once; an emoji goes into the box instead if you have started
+  typing. They are ordinary lines, so every rule above applies; after `slow-down` the picker greys
+  out for 1.5 s. The plainly hostile lines (STFU, "you are useless", "hacker"...) are left out.
+- **Bubbles:** one to three emoji on their own are drawn large with no bubble; a Bard line is in
+  italics, in the bubble and the list.
+
 ## Camera and microphone
 
 Camera and mic are for **private rooms only**, and both are **off until the player taps

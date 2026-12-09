@@ -346,3 +346,8 @@ test('v26 profiles get dramatic deals and a saved opt-out survives migration', (
   t.true(migrateProfile(v11(), 26).dramaticAnimation)
   t.false(migrateProfile({ ...v11(), dramaticAnimation: false }, PERSIST_VERSION).dramaticAnimation)
 })
+
+test('v27 profiles get chat bubbles and a saved opt-out survives migration', (t) => {
+  t.true(migrateProfile(v11(), 27).chatBubbles)
+  t.false(migrateProfile({ ...v11(), chatBubbles: false }, PERSIST_VERSION).chatBubbles)
+})

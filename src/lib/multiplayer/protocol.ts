@@ -19,6 +19,7 @@ import {
   type SlowEnding,
 } from './slow'
 import type { RoomView } from './view'
+import { cleanChat, type ChatLine } from './chat'
 
 /** Who you are, sent first on every socket. The token is your Supabase session. */
 export interface Hello {
@@ -81,6 +82,8 @@ export type ClientMessage =
   | { t: 'ask' }
   /** Take the ask back. */
   | { t: 'unask' }
+  /** A line of table chat, seated or from the rail. Live only: never stored. */
+  | { t: 'chat'; text: string }
   /** The host accepts or declines an ask. */
   | { t: 'answer'; id: string; accept: boolean }
   | { t: 'ping' }
@@ -120,6 +123,8 @@ export type ServerMessage =
   | { t: 'ice'; iceServers: RTCIceServerLike[] }
   /** A report was received. */
   | { t: 'reported' }
+  /** A line of table chat, passed on to everybody in the room (the speaker included). */
+  | { t: 'chat'; line: ChatLine }
   | { t: 'pong' }
 
 /** The shape `RTCPeerConnection` takes, without needing the DOM's types on the server. */
@@ -357,6 +362,10 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
       return isStr(m.id, 12) ? { t: 'unwatch', id: m.id } : null
     case 'late-join':
       return typeof m.allow === 'boolean' ? { t: 'late-join', allow: m.allow } : null
+    case 'chat': {
+      const text = cleanChat(m.text)
+      return text ? { t: 'chat', text } : null
+    }
     case 'answer':
       return isStr(m.id, 12) && typeof m.accept === 'boolean'
         ? { t: 'answer', id: m.id, accept: m.accept }

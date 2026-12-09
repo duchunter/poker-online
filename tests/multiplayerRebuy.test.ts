@@ -55,19 +55,27 @@ function dealt(rebuys: RebuyCap, n = 2, seed = 1, rebuyWait?: RebuyWait): RoomSt
   return must(start(s, 'user-0', 0, mulberry32(seed)))
 }
 
-/** Everybody puts it all in, every street, until the hand is over. */
-function shoveOut(s: RoomState, now: number): RoomState {
+/**
+ * Everybody puts it all in, every street, until the hand is over; `sitter`, if
+ * given, checks when it can and folds when it can't.
+ */
+function shoveOut(s: RoomState, now: number, sitter?: string): RoomState {
   while (s.phase === 'playing' && s.hand && !isHandComplete(s.hand)) {
     const hand = s.hand
     const legal = legalActions(hand)!
     const seat = s.players.find((p) => p.id === hand.players[hand.toActIndex].id)!
-    const action: Action = legal.canBet
-      ? { type: 'bet', amount: legal.maxRaiseTo }
-      : legal.canRaise
-        ? { type: 'raise', amount: legal.maxRaiseTo }
-        : legal.canCall
-          ? { type: 'call' }
-          : { type: 'check' }
+    const action: Action =
+      seat.id === sitter
+        ? legal.canCheck
+          ? { type: 'check' }
+          : { type: 'fold' }
+        : legal.canBet
+          ? { type: 'bet', amount: legal.maxRaiseTo }
+          : legal.canRaise
+            ? { type: 'raise', amount: legal.maxRaiseTo }
+            : legal.canCall
+              ? { type: 'call' }
+              : { type: 'check' }
     s = must(act(s, seat.userId!, action, now))
   }
   return s
@@ -226,17 +234,24 @@ test('the cap is the cap: the last buy-in used, the next bust is the end', (t) =
 })
 
 test('with more than one still in, the table deals on while somebody decides', (t) => {
-  // Three players all in: whoever busts while two are left decides between hands.
+  // Three equal stacks all in always bust two at once, so one player sits the
+  // hand out: the other two shove, and the loser busts with two still in.
   for (let seed = 1; seed < 30; seed++) {
     let s = dealt('unlimited', 3, seed)
-    s = untilBust(s, 1000, mulberry32(seed))
+    const hand = s.hand!
+    const sitter = hand.players[hand.toActIndex].id
+    s = shoveOut(s, 1000, sitter)
     const alive = s.players.filter((p) => p.place === null && p.stack > 0).length
-    if (alive < 2) continue
+    if (alive !== 2) continue // a chopped pot busts nobody
+    t.is(s.phase, 'playing')
     t.is(s.dueKind, 'next-hand')
     const out = s.players.find((p) => p.rebuyUntil !== undefined)!
     t.truthy(out)
+    t.not(out.id, sitter)
+    t.is(out.place, null)
     const at = s.dueAt!
     s = tick(s, at, mulberry32(seed))
+    t.is(s.hand!.players.length, 2)
     t.false(
       s.hand!.players.some((p) => p.id === out.id),
       'not dealt while deciding',

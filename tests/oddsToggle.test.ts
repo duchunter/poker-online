@@ -4,17 +4,24 @@ import test from 'ava'
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf-8')
 
 /**
- * "Win odds" off in Settings has to hold at every table a player plays at. The
- * room table rendered `HeroPanel` without `hideOdds`, so rooms showed the win %
- * to a player who had switched it off (pip-web#229). The review is left out on
- * purpose: reading the odds back is what it is for.
+ * Whatever decides whether the win % shows has to reach every `HeroPanel` at a
+ * live table: the room table once rendered one without `hideOdds`, so rooms
+ * showed the win % to a player who had switched it off (pip-web#229). The
+ * review is left out on purpose: reading the odds back is what it is for.
+ *
+ * Single-player follows the profile's "Win odds" setting. Multiplayer tables
+ * hide it unless switched on from the console (`pip.showOdds()`, 2026-12-04,
+ * `src/store/roomOdds.ts`), so the profile setting doesn't reach them.
  */
-const LIVE_TABLES = ['src/components/table/Table.tsx', 'src/components/room/RoomTable.tsx']
+const LIVE_TABLES: [path: string, source: RegExp][] = [
+  ['src/components/table/Table.tsx', /const showOdds = useProfile\(\(s\) => s\.showOdds\)/],
+  ['src/components/room/RoomTable.tsx', /const showOdds = useRoomOdds\(\(s\) => s\.show\)/],
+]
 
-for (const path of LIVE_TABLES) {
+for (const [path, source] of LIVE_TABLES) {
   test(`every HeroPanel in ${path} honours the odds setting`, (t) => {
     const src = read(path)
-    t.regex(src, /useProfile\(\(s\) => s\.showOdds\)/)
+    t.regex(src, source)
     const panels = src.split('<HeroPanel').slice(1)
     t.true(panels.length > 0)
     for (const panel of panels) {
@@ -23,3 +30,7 @@ for (const path of LIVE_TABLES) {
     }
   })
 }
+
+test('the win % is hidden at multiplayer tables until switched on', (t) => {
+  t.regex(read('src/store/roomOdds.ts'), /show: false,/)
+})

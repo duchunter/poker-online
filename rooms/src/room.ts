@@ -60,6 +60,7 @@ import {
   type ServerMessage,
 } from '@/lib/multiplayer/protocol'
 import { viewFor, type WatcherView } from '@/lib/multiplayer/view'
+import type { ChatLine } from '@/lib/multiplayer/chat'
 import { cardFor, goneCard } from '@/lib/multiplayer/slowCard'
 import { parseQuiet } from '@/lib/multiplayer/protocol'
 import { quietOf, type PlayPrefs } from '@/lib/multiplayer/notices'
@@ -100,12 +101,17 @@ const BURST = 30
 /** And how many come back each second. */
 const REFILL_PER_SEC = 10
 const OFF: MediaState = { camera: false, mic: false }
+/** Chat lines a socket may send in a burst, on top of the general limit. */
+const CHAT_BURST = 4
+/** And how many seconds each one takes to come back. */
+const CHAT_REFILL_SEC = 1.5
 /** A ping finding the table this far past due does the alarm's job itself. */
 const OVERDUE_MS = 2_000
 
 export class PokerRoom extends DurableObject<Env> {
   private room: RoomState | null | undefined
   private buckets = new WeakMap<WebSocket, { tokens: number; at: number }>()
+  private chatBuckets = new WeakMap<WebSocket, { tokens: number; at: number }>()
   private ice: { servers: RTCIceServerLike[]; until: number } | null = null
   /** Reports already taken in this room, so a tap twice files once. */
   private reported = new Set<string>()
@@ -366,6 +372,59 @@ export class PokerRoom extends DurableObject<Env> {
     return true
   }
 
+  /** Chat has a tighter limit of its own: a table is not a place to flood. */
+  private allowChat(ws: WebSocket): boolean {
+    const now = Date.now()
+    const b = this.chatBuckets.get(ws) ?? { tokens: CHAT_BURST, at: now }
+    b.tokens = Math.min(CHAT_BURST, b.tokens + (now - b.at) / 1000 / CHAT_REFILL_SEC)
+    b.at = now
+    this.chatBuckets.set(ws, b)
+    if (b.tokens < 1) return false
+    b.tokens -= 1
+    return true
+  }
+
+  /**
+   * Pass a line of chat on to everybody in the room, the speaker included, and
+   * keep nothing: chat is live only. Somebody blocked with the speaker (either
+   * way round) is not sent it, as with camera and voice.
+   */
+  private chat(ws: WebSocket, room: RoomState, a: Attachment, text: string): void {
+    if (!a.userId) return
+    let from: string
+    let name: string
+    if (a.watcher) {
+      from = a.watcher.id
+      name = a.watcher.name
+    } else {
+      const seat = room.players.find((p) => p.userId === a.userId)
+      if (!seat) {
+        this.fail(ws, 'not-seated')
+        return
+      }
+      from = seat.id
+      name = seat.name
+    }
+    if (!this.allowChat(ws)) {
+      this.fail(ws, 'slow-down')
+      return
+    }
+    const line: ChatLine = {
+      id: lineId(),
+      from,
+      name,
+      text,
+      at: Date.now(),
+      watcher: Boolean(a.watcher),
+    }
+    for (const other of this.ctx.getWebSockets()) {
+      const o = other.deserializeAttachment() as Attachment | null
+      if (!o?.userId) continue
+      if (o.userId !== a.userId && blockedBetween(room, a.userId, o.userId)) continue
+      this.send(other, { t: 'chat', line })
+    }
+  }
+
   private fail(ws: WebSocket, error: ServerError, close = false): void {
     this.send(ws, { t: 'error', error })
     if (close) ws.close(4000, error)
@@ -457,6 +516,7 @@ export class PokerRoom extends DurableObject<Env> {
         )
       }
       if (msg.t === 'unask') return this.apply(ws, cancelAsk(room, userId))
+      if (msg.t === 'chat') return this.chat(ws, room, a, msg.text)
       if (msg.t !== 'leave') return this.fail(ws, 'not-seated')
       ws.close(1000, 'left')
       const next = cancelAsk(room, userId)
@@ -472,6 +532,8 @@ export class PokerRoom extends DurableObject<Env> {
         return this.apply(ws, act(room, userId, msg.action, now))
       case 'pre':
         return this.apply(ws, setPre(room, userId, msg.pre))
+      case 'chat':
+        return this.chat(ws, room, a, msg.text)
       case 'seen':
         if (room.kind !== 'slow') return
         return this.apply(ws, markSeen(room, userId))
@@ -763,6 +825,12 @@ export class PokerRoom extends DurableObject<Env> {
       return stun
     }
   }
+}
+
+/** A chat line's id: random, so it never repeats across the object sleeping and waking. */
+function lineId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(6))
+  return `c${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`
 }
 
 /** A watcher's id at the table: short, random, and nothing to do with their account. */
