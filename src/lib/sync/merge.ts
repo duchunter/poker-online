@@ -151,6 +151,7 @@ export function mergeProfiles(local: ProfileData, remote: ProfileData, side: Sid
     haptics: winner.haptics,
     dramaticAnimation: winner.dramaticAnimation,
     chatBubbles: winner.chatBubbles ?? loser.chatBubbles ?? true,
+    showdownHighlight: winner.showdownHighlight ?? loser.showdownHighlight ?? true,
     cameFromFreeroll: winner.cameFromFreeroll,
     // Put away on either device is put away.
     gettingStartedDismissed: Boolean(
@@ -466,6 +467,7 @@ function pickUnhandled(winner: ProfileData, loser: ProfileData): Partial<Profile
     'haptics',
     'dramaticAnimation',
     'chatBubbles',
+    'showdownHighlight',
     'cameFromFreeroll',
     'gettingStartedDismissed',
     'daily',

@@ -20,6 +20,7 @@ import type { AvatarSpec } from '@/lib/avatar'
 import { useMoney } from '@/lib/useMoney'
 import { cn } from '@/lib/utils'
 import { TableStyleContext } from './parts'
+import { useShowdownClass } from './showdownMarks'
 
 /** What a seat last did this street, as the table says it. */
 export type SeatAction = 'Fold' | 'Check' | 'Call' | 'Bet' | 'Raise' | 'All in'
@@ -98,6 +99,7 @@ export function FeltSeat({
   tag?: string
 }) {
   const money = useMoney()
+  const showdownClass = useShowdownClass()
   const button = useContext(TableStyleContext).button
   const folded = player.status === 'folded'
   const out = player.status === 'out'
@@ -279,7 +281,7 @@ export function FeltSeat({
               <PlayingCard
                 card={card}
                 size={compact || packed ? 'xs' : 'sm'}
-                className="shadow-lg"
+                className={cn('shadow-lg', showdownClass(card))}
               />
             </motion.div>
           ))}

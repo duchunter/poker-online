@@ -10,6 +10,7 @@ import { ActionBar } from './ActionBar'
 import { nextUp } from '@/lib/nextUp'
 import { deviceId } from '@/lib/sync/client'
 import { HeroCards, HeroPanel, TableStyleContext } from './parts'
+import { ShowdownMarksContext, useShowdownMarks } from './showdownMarks'
 import { FeltSeat } from './seat'
 import { TableFelt, TableRoom } from './surface'
 import { FeltStage } from './stage'
@@ -105,6 +106,7 @@ export function Table() {
   // lit in the venue's colour (see `TableFelt`).
   const finish = tableFinishById(useProfile((s) => s.tableFinish))
   const seatActions = useSeatActions(hand, handIndex)
+  const showdownMarks = useShowdownMarks(hand)
 
   // The spectator's peek at an open seat, memoised on the hand rather than
   // recomputed per render: the equity is several Monte Carlo estimates and the
@@ -398,92 +400,122 @@ export function Table() {
 
   return (
     <TableStyleContext.Provider value={tableStyle}>
-      <MotionConfig reducedMotion="user">
-        <div data-felt className="relative isolate flex h-dvh w-full flex-col overflow-hidden">
-          <TableRoom venueId={venue.id} accent={venue.accent} />
+      <ShowdownMarksContext.Provider value={showdownMarks}>
+        <MotionConfig reducedMotion="user">
+          <div data-felt className="relative isolate flex h-dvh w-full flex-col overflow-hidden">
+            <TableRoom venueId={venue.id} accent={venue.accent} />
 
-          {/* top bar — the shared AppBar; back confirms via the leave dialog */}
-          <AppBar
-            className="z-20"
-            leading="back"
-            backLabel="Venues"
-            showWordmark={false}
-            // The first game: onboarding offers the account right after it,
-            // so the bar doesn't as well.
-            account={venue.id !== WELCOME_TABLE.id}
-            onBack={() => setLeaveOpen(true)}
-            title={
-              <>
-                <span className="text-sm font-medium text-muted-foreground">{venue.name}</span>
-                <span className="text-2xs tabular-nums text-muted-foreground/60">
-                  Blinds {smallBlind.toLocaleString()}/{bigBlind.toLocaleString()}
-                  {blindLevel > 0 && ` · L${blindLevel + 1}`}
-                </span>
-              </>
-            }
-            actions={isMobile ? undefined : tableControls}
-          />
-
-          {/* the stage: the table, the seats on its rail, and what is on the cloth */}
-          <div
-            className={cn(
-              'relative min-h-0 flex-1',
-              isMobile ? 'mx-0.5 mt-1' : 'mx-auto mt-2 w-full max-w-6xl',
-            )}
-          >
-            <TableFelt
-              geometry={g}
-              swatch={finish?.swatch}
-              accent={venue.accent}
-              compact={isMobile}
+            {/* top bar — the shared AppBar; back confirms via the leave dialog */}
+            <AppBar
+              className="z-20"
+              leading="back"
+              backLabel="Venues"
+              showWordmark={false}
+              // The first game: onboarding offers the account right after it,
+              // so the bar doesn't as well.
+              account={venue.id !== WELCOME_TABLE.id}
+              onBack={() => setLeaveOpen(true)}
+              title={
+                <>
+                  <span className="text-sm font-medium text-muted-foreground">{venue.name}</span>
+                  <span className="text-2xs tabular-nums text-muted-foreground/60">
+                    Blinds {smallBlind.toLocaleString()}/{bigBlind.toLocaleString()}
+                    {blindLevel > 0 && ` · L${blindLevel + 1}`}
+                  </span>
+                </>
+              }
+              actions={isMobile ? undefined : tableControls}
             />
 
-            <FeltStage
-              dramaticAnimation={dramaticAnimation}
-              hand={hand}
-              handIndex={handIndex}
-              geometry={g}
-              seatPoint={seatPoint}
-              betPoint={betPoint}
-              back={cardBack}
-              compact={isMobile}
-              potWinners={potWinners}
-            />
-            {seatsOnRail}
-
-            {/* Table talk, quietly, under the pot. */}
+            {/* the stage: the table, the seats on its rail, and what is on the cloth */}
             <div
-              className="absolute z-10 w-[min(26rem,80%)] -translate-x-1/2 text-center"
-              style={{ left: g.pot.left, top: `calc(${g.pot.top} + 1.5rem)` }}
+              className={cn(
+                'relative min-h-0 flex-1',
+                isMobile ? 'mx-0.5 mt-1' : 'mx-auto mt-2 w-full max-w-6xl',
+              )}
             >
-              {talkLine}
-            </div>
-          </div>
+              <TableFelt
+                geometry={g}
+                swatch={finish?.swatch}
+                accent={venue.accent}
+                compact={isMobile}
+              />
 
-          {/* the hero, at the near rail */}
-          {hero &&
-            heroMeta &&
-            (isMobile ? (
-              hand.variant === 'draw' ? (
-                /* **Five cards do not fit beside the panel on a phone.** The row
+              <FeltStage
+                dramaticAnimation={dramaticAnimation}
+                hand={hand}
+                handIndex={handIndex}
+                geometry={g}
+                seatPoint={seatPoint}
+                betPoint={betPoint}
+                back={cardBack}
+                compact={isMobile}
+                potWinners={potWinners}
+              />
+              {seatsOnRail}
+
+              {/* Table talk, quietly, under the pot. */}
+              <div
+                className="absolute z-10 w-[min(26rem,80%)] -translate-x-1/2 text-center"
+                style={{ left: g.pot.left, top: `calc(${g.pot.top} + 1.5rem)` }}
+              >
+                {talkLine}
+              </div>
+            </div>
+
+            {/* the hero, at the near rail */}
+            {hero &&
+              heroMeta &&
+              (isMobile ? (
+                hand.variant === 'draw' ? (
+                  /* **Five cards do not fit beside the panel on a phone.** The row
                below splits the width in two, which works at two hole cards
                and just about at four; at five they run off the screen and
                under the panel. So a draw table stacks instead: the cards get
                the whole width on their own line — which they need anyway,
                because during the draw round they are buttons you have to be
                able to hit — and the panel sits under them. */
-                <div className="relative z-20 flex flex-col gap-2 px-3 pt-1">
-                  <div className="flex justify-center">
-                    <HeroCards
-                      hero={hero}
-                      hand={hand}
-                      size="drill"
-                      discarding={drawing}
-                      marked={marked}
-                      onToggle={toggleMark}
-                    />
+                  <div className="relative z-20 flex flex-col gap-2 px-3 pt-1">
+                    <div className="flex justify-center">
+                      <HeroCards
+                        hero={hero}
+                        hand={hand}
+                        size="drill"
+                        discarding={drawing}
+                        marked={marked}
+                        onToggle={toggleMark}
+                      />
+                    </div>
+                    <div className="flex items-stretch">
+                      <HeroPanel
+                        hero={hero}
+                        avatar={heroMeta.avatar}
+                        hand={hand}
+                        equity={heroEquity}
+                        hideOdds={!showOdds}
+                        isButton={hero.id === buttonPlayerId}
+                        isActive={activeId === hero.id}
+                        result={sessionResult}
+                        corners={phoneCorners}
+                      />
+                    </div>
                   </div>
-                  <div className="flex items-stretch">
+                ) : (
+                  <div className="relative z-20 flex items-stretch gap-3 px-3">
+                    {/* cards and panel each get exactly half the row (pl offsets
+                  the first card's tilt so its corner doesn't poke past) */}
+                    <div className="flex flex-1 basis-0 items-end justify-center pl-2">
+                      <HeroCards
+                        hero={hero}
+                        hand={hand}
+                        size="hero"
+                        fanned
+                        tactile
+                        discarding={drawing}
+                        marked={marked}
+                        onToggle={toggleMark}
+                      />
+                    </div>
                     <HeroPanel
                       hero={hero}
                       avatar={heroMeta.avatar}
@@ -496,259 +528,231 @@ export function Table() {
                       corners={phoneCorners}
                     />
                   </div>
-                </div>
+                )
               ) : (
-                <div className="relative z-20 flex items-stretch gap-3 px-3">
-                  {/* cards and panel each get exactly half the row (pl offsets
-                  the first card's tilt so its corner doesn't poke past) */}
-                  <div className="flex flex-1 basis-0 items-end justify-center pl-2">
-                    <HeroCards
+                <div className="relative z-20 flex items-stretch justify-center gap-6 px-6">
+                  <HeroCards
+                    hero={hero}
+                    hand={hand}
+                    size="board"
+                    tactile
+                    discarding={drawing}
+                    marked={marked}
+                    onToggle={toggleMark}
+                  />
+                  <div className="flex w-44">
+                    <HeroPanel
                       hero={hero}
+                      avatar={heroMeta.avatar}
                       hand={hand}
-                      size="hero"
-                      fanned
-                      tactile
-                      discarding={drawing}
-                      marked={marked}
-                      onToggle={toggleMark}
+                      equity={heroEquity}
+                      hideOdds={!showOdds}
+                      isButton={hero.id === buttonPlayerId}
+                      isActive={activeId === hero.id}
+                      result={sessionResult}
                     />
                   </div>
-                  <HeroPanel
-                    hero={hero}
-                    avatar={heroMeta.avatar}
-                    hand={hand}
-                    equity={heroEquity}
-                    hideOdds={!showOdds}
-                    isButton={hero.id === buttonPlayerId}
-                    isActive={activeId === hero.id}
-                    result={sessionResult}
-                    corners={phoneCorners}
-                  />
                 </div>
-              )
-            ) : (
-              <div className="relative z-20 flex items-stretch justify-center gap-6 px-6">
-                <HeroCards
-                  hero={hero}
-                  hand={hand}
-                  size="board"
-                  tactile
-                  discarding={drawing}
-                  marked={marked}
-                  onToggle={toggleMark}
-                />
-                <div className="flex w-44">
-                  <HeroPanel
-                    hero={hero}
-                    avatar={heroMeta.avatar}
-                    hand={hand}
-                    equity={heroEquity}
-                    hideOdds={!showOdds}
-                    isButton={hero.id === buttonPlayerId}
-                    isActive={activeId === hero.id}
-                    result={sessionResult}
-                  />
-                </div>
-              </div>
-            ))}
+              ))}
 
-          {/* actions, under the thumb */}
-          <div
-            className={cn(
-              'relative z-20 w-full',
-              isMobile
-                ? 'px-3 pt-3 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]'
-                : 'mx-auto max-w-xl px-6 pt-4 pb-7',
-            )}
-          >
-            {actionArea}
-          </div>
-          <HandsHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
-          <HandHistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} />
-          <LeaveDialog
-            open={leaveOpen}
-            onOpenChange={setLeaveOpen}
-            buyIn={venue.cash ? cashInvested : venue.buyIn}
-            stack={hero?.stack ?? 0}
-            cashOut={cashOutValue(venue, hero?.stack ?? 0)}
-            freeroll={venue.freeroll === true}
-            daily={venue.daily === true}
-            cash={venue.cash === true}
-            onConfirm={cashOutAndLeave}
-            onReview={canReview ? cashOutAndReview : undefined}
-          />
-          <PlayerDialog
-            hole={spectatorHole}
-            equity={spectatorWin}
-            open={viewId !== null}
-            onOpenChange={(o) => !o && setViewId(null)}
-            seat={viewId ? (metaById.get(viewId) ?? null) : null}
-            stack={hand.players.find((p) => p.id === viewId)?.stack ?? 0}
-            stats={viewId ? seatStats[viewId] : undefined}
-          />
+            {/* actions, under the thumb */}
+            <div
+              className={cn(
+                'relative z-20 w-full',
+                isMobile
+                  ? 'px-3 pt-3 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]'
+                  : 'mx-auto max-w-xl px-6 pt-4 pb-7',
+              )}
+            >
+              {actionArea}
+            </div>
+            <HandsHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+            <HandHistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} />
+            <LeaveDialog
+              open={leaveOpen}
+              onOpenChange={setLeaveOpen}
+              buyIn={venue.cash ? cashInvested : venue.buyIn}
+              stack={hero?.stack ?? 0}
+              cashOut={cashOutValue(venue, hero?.stack ?? 0)}
+              freeroll={venue.freeroll === true}
+              daily={venue.daily === true}
+              cash={venue.cash === true}
+              onConfirm={cashOutAndLeave}
+              onReview={canReview ? cashOutAndReview : undefined}
+            />
+            <PlayerDialog
+              hole={spectatorHole}
+              equity={spectatorWin}
+              open={viewId !== null}
+              onOpenChange={(o) => !o && setViewId(null)}
+              seat={viewId ? (metaById.get(viewId) ?? null) : null}
+              stack={hand.players.find((p) => p.id === viewId)?.stack ?? 0}
+              stats={viewId ? seatStats[viewId] : undefined}
+            />
 
-          {/* overlays */}
-          <AnimatePresence>
-            {status === 'handover' && message && (
-              <Banner key="ho">
-                {/* Three separate things, so three blocks: the result (the bounty
+            {/* overlays */}
+            <AnimatePresence>
+              {status === 'handover' && message && (
+                <Banner key="ho">
+                  {/* Three separate things, so three blocks: the result (the bounty
                 belongs to it), the read, and any chips won. Tight inside a
                 block, loose between them. One flat gap ran all three together
                 into a single paragraph. */}
-                <span className="flex flex-col items-center gap-0.5">
-                  <span>{message}</span>
-                  {lastBounty > 0 && (
-                    <span className="text-xs font-medium opacity-95">
-                      Bounty +{money(lastBounty)}
-                    </span>
-                  )}
-                </span>
-                {/* The post-hand read (lib/coach). Most hands have none, so this is
+                  <span className="flex flex-col items-center gap-0.5">
+                    <span>{message}</span>
+                    {lastBounty > 0 && (
+                      <span className="text-xs font-medium opacity-95">
+                        Bounty +{money(lastBounty)}
+                      </span>
+                    )}
+                  </span>
+                  {/* The post-hand read (lib/coach). Most hands have none, so this is
                 usually absent. Width-capped because it is the only line here
                 that runs to a sentence, and the banner sits over the felt. */}
-                {lastRead && (
-                  <span className="max-w-[min(26rem,78vw)] text-balance text-center text-xs font-medium leading-snug opacity-95">
-                    {lastRead.text}
-                  </span>
-                )}
-                {newAwards.length > 0 && (
-                  <span className="flex flex-col items-center gap-1.5">
-                    {newAwards.map((a) => (
-                      <span
-                        key={a.id}
-                        className="flex items-center gap-1.5 text-xs font-medium opacity-95"
-                      >
-                        <AwardChip award={a} earned size={18} />
-                        New chip — {a.name}
-                      </span>
-                    ))}
-                  </span>
-                )}
-              </Banner>
-            )}
-            {status === 'busted' &&
-              !peeking &&
-              (venue.cash ? (
-                // Cash tables: busting isn't the end. Rebuy from your Roll and sit
-                // straight back down, drop to the freeroll if you can't afford it,
-                // or just stand up. No "you finished Nth" — there's no tournament.
-                <EndOverlay
-                  key="bust-cash"
-                  title="Out of chips"
-                  subtitle="The table’s still running — buy back in, or call it a session."
-                  onPeek={peek}
-                  onHome={goHome}
-                  onReview={canReview ? goReview : undefined}
-                  primaryLabel={
-                    freerollOffered
-                      ? 'Play the freeroll'
-                      : roll >= venue.buyIn
-                        ? `Rebuy — ${money(venue.buyIn)}`
-                        : undefined
-                  }
-                  onPrimary={
-                    freerollOffered
-                      ? () => {
-                          sound.play('call')
-                          leave()
-                          router.push(`/play/${KITCHEN_TABLE.id}`)
-                        }
-                      : roll >= venue.buyIn
+                  {lastRead && (
+                    <span className="max-w-[min(26rem,78vw)] text-balance text-center text-xs font-medium leading-snug opacity-95">
+                      {lastRead.text}
+                    </span>
+                  )}
+                  {newAwards.length > 0 && (
+                    <span className="flex flex-col items-center gap-1.5">
+                      {newAwards.map((a) => (
+                        <span
+                          key={a.id}
+                          className="flex items-center gap-1.5 text-xs font-medium opacity-95"
+                        >
+                          <AwardChip award={a} earned size={18} />
+                          New chip — {a.name}
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </Banner>
+              )}
+              {status === 'busted' &&
+                !peeking &&
+                (venue.cash ? (
+                  // Cash tables: busting isn't the end. Rebuy from your Roll and sit
+                  // straight back down, drop to the freeroll if you can't afford it,
+                  // or just stand up. No "you finished Nth" — there's no tournament.
+                  <EndOverlay
+                    key="bust-cash"
+                    title="Out of chips"
+                    subtitle="The table’s still running — buy back in, or call it a session."
+                    onPeek={peek}
+                    onHome={goHome}
+                    onReview={canReview ? goReview : undefined}
+                    primaryLabel={
+                      freerollOffered
+                        ? 'Play the freeroll'
+                        : roll >= venue.buyIn
+                          ? `Rebuy — ${money(venue.buyIn)}`
+                          : undefined
+                    }
+                    onPrimary={
+                      freerollOffered
                         ? () => {
                             sound.play('call')
-                            rebuy()
+                            leave()
+                            router.push(`/play/${KITCHEN_TABLE.id}`)
+                          }
+                        : roll >= venue.buyIn
+                          ? () => {
+                              sound.play('call')
+                              rebuy()
+                            }
+                          : undefined
+                    }
+                  />
+                ) : (
+                  <EndOverlay
+                    key="bust"
+                    title="Knocked out"
+                    subtitle={
+                      place
+                        ? prizeFor(venue, place) > 0
+                          ? `You finished ${ordinal(place)} — +${money(prizeFor(venue, place))} to your Roll`
+                          : `You finished ${ordinal(place)}`
+                        : 'Out of the tournament'
+                    }
+                    detail={
+                      recap && (
+                        <RunRecap recap={recap} member={member} accountOffer={!venue.welcome} />
+                      )
+                    }
+                    onPeek={peek}
+                    onHome={venue.welcome ? undefined : goHome}
+                    onReview={canReview ? goReview : undefined}
+                    secondaryLabel={canWatch ? 'Watch it out' : undefined}
+                    onSecondary={
+                      canWatch
+                        ? () => {
+                            sound.play('tap')
+                            watchItOut()
                           }
                         : undefined
-                  }
-                />
-              ) : (
+                    }
+                    primaryLabel={
+                      freerollOffered && !venue.welcome ? 'Play the freeroll' : endPrimary?.label
+                    }
+                    onPrimary={
+                      freerollOffered && !venue.welcome
+                        ? () => {
+                            sound.play('call')
+                            if (venue.freeroll && heroMeta) {
+                              // Already on the freeroll route — navigation would no-op
+                              // and blank the table. Re-seat in place instead.
+                              useGame.getState().sitDown(KITCHEN_TABLE, {
+                                name: heroMeta.name,
+                                avatar: heroMeta.avatar,
+                                member,
+                              })
+                            } else {
+                              leave()
+                              router.push(`/play/${KITCHEN_TABLE.id}`)
+                            }
+                          }
+                        : endPrimary?.go
+                    }
+                  />
+                ))}
+              {status === 'won' && !peeking && (
                 <EndOverlay
-                  key="bust"
-                  title="Knocked out"
-                  subtitle={
-                    place
-                      ? prizeFor(venue, place) > 0
-                        ? `You finished ${ordinal(place)} — +${money(prizeFor(venue, place))} to your Roll`
-                        : `You finished ${ordinal(place)}`
-                      : 'Out of the tournament'
-                  }
+                  key="won"
+                  title="Champion"
+                  subtitle={`You took it down — +${money(venue.prize + lastBounty)} to your Roll`}
                   detail={
-                    recap && (
-                      <RunRecap recap={recap} member={member} accountOffer={!venue.welcome} />
-                    )
+                    <>
+                      {newAwards.length > 0 && (
+                        <div className="mt-4 flex flex-col items-center gap-2">
+                          {newAwards.map((a) => (
+                            <span
+                              key={a.id}
+                              className="flex items-center gap-2 text-sm text-white/80"
+                            >
+                              <AwardChip award={a} earned size={22} />
+                              New chip — {a.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {recap && (
+                        <RunRecap recap={recap} member={member} accountOffer={!venue.welcome} />
+                      )}
+                    </>
                   }
                   onPeek={peek}
                   onHome={venue.welcome ? undefined : goHome}
                   onReview={canReview ? goReview : undefined}
-                  secondaryLabel={canWatch ? 'Watch it out' : undefined}
-                  onSecondary={
-                    canWatch
-                      ? () => {
-                          sound.play('tap')
-                          watchItOut()
-                        }
-                      : undefined
-                  }
-                  primaryLabel={
-                    freerollOffered && !venue.welcome ? 'Play the freeroll' : endPrimary?.label
-                  }
-                  onPrimary={
-                    freerollOffered && !venue.welcome
-                      ? () => {
-                          sound.play('call')
-                          if (venue.freeroll && heroMeta) {
-                            // Already on the freeroll route — navigation would no-op
-                            // and blank the table. Re-seat in place instead.
-                            useGame.getState().sitDown(KITCHEN_TABLE, {
-                              name: heroMeta.name,
-                              avatar: heroMeta.avatar,
-                              member,
-                            })
-                          } else {
-                            leave()
-                            router.push(`/play/${KITCHEN_TABLE.id}`)
-                          }
-                        }
-                      : endPrimary?.go
-                  }
+                  primaryLabel={endPrimary?.label}
+                  onPrimary={endPrimary?.go}
+                  celebrate
                 />
-              ))}
-            {status === 'won' && !peeking && (
-              <EndOverlay
-                key="won"
-                title="Champion"
-                subtitle={`You took it down — +${money(venue.prize + lastBounty)} to your Roll`}
-                detail={
-                  <>
-                    {newAwards.length > 0 && (
-                      <div className="mt-4 flex flex-col items-center gap-2">
-                        {newAwards.map((a) => (
-                          <span
-                            key={a.id}
-                            className="flex items-center gap-2 text-sm text-white/80"
-                          >
-                            <AwardChip award={a} earned size={22} />
-                            New chip — {a.name}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {recap && (
-                      <RunRecap recap={recap} member={member} accountOffer={!venue.welcome} />
-                    )}
-                  </>
-                }
-                onPeek={peek}
-                onHome={venue.welcome ? undefined : goHome}
-                onReview={canReview ? goReview : undefined}
-                primaryLabel={endPrimary?.label}
-                onPrimary={endPrimary?.go}
-                celebrate
-              />
-            )}
-          </AnimatePresence>
-        </div>
-      </MotionConfig>
+              )}
+            </AnimatePresence>
+          </div>
+        </MotionConfig>
+      </ShowdownMarksContext.Provider>
     </TableStyleContext.Provider>
   )
 }

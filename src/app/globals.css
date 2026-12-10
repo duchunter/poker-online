@@ -257,6 +257,37 @@
   animation: seat-turn 1.6s linear infinite;
 }
 
+/* --- the table: the showdown highlight -------------------------------------
+   Once a showdown turns the cards over, the winning five rise a touch inside a
+   ring, and every other card that was shown steps back. Only the `to` frame is
+   written, so each card starts from its own look; the beat of delay lets the
+   last cards land face up before the table says who won
+   (components/table/showdownMarks). */
+@keyframes showdown-win {
+  to {
+    box-shadow:
+      0 0 0 2px var(--color-primary),
+      0 0 18px 2px color-mix(in oklab, var(--color-primary) 40%, transparent);
+    translate: 0 -4px;
+  }
+}
+@keyframes showdown-lose {
+  to {
+    filter: brightness(0.5) saturate(0.6);
+  }
+}
+.showdown-win {
+  animation: showdown-win 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.6s both;
+}
+.showdown-lose {
+  animation: showdown-lose 0.45s ease-out 0.6s both;
+}
+/* A board card still being dealt (the river, an all-in runout) holds its mark
+   until it has landed (components/table/surface sets `data-landed`). */
+[data-board-slot]:not([data-landed]) :is(.showdown-win, .showdown-lose) {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .venue-drift,
   .venue-breathe,
@@ -268,6 +299,11 @@
   .seat-turn {
     animation: none;
     background: color-mix(in oklab, var(--foreground) 70%, transparent);
+  }
+  .showdown-win,
+  .showdown-lose {
+    animation-duration: 0s;
+    animation-delay: 0s;
   }
 }
 

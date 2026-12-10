@@ -351,3 +351,8 @@ test('v27 profiles get chat bubbles and a saved opt-out survives migration', (t)
   t.true(migrateProfile(v11(), 27).chatBubbles)
   t.false(migrateProfile({ ...v11(), chatBubbles: false }, PERSIST_VERSION).chatBubbles)
 })
+
+test('v28 profiles get the showdown highlight and a saved opt-out survives migration', (t) => {
+  t.true(migrateProfile(v11(), 28).showdownHighlight)
+  t.false(migrateProfile({ ...v11(), showdownHighlight: false }, PERSIST_VERSION).showdownHighlight)
+})

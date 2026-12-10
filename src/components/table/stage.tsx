@@ -15,6 +15,7 @@ import type { FeltGeometry, SeatPoint } from '@/lib/tableSeats'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useMoney } from '@/lib/useMoney'
 import { cn } from '@/lib/utils'
+import { useShowdownClass } from './showdownMarks'
 import { BoardCard, BoardSlot, ChipStack } from './surface'
 
 export function FeltStage({
@@ -50,6 +51,7 @@ export function FeltStage({
   const collected = pot - inFront
   const settled = hand.result !== null
   const spring = calm ? { duration: 0 } : ({ type: 'spring', stiffness: 260, damping: 28 } as const)
+  const showdownClass = useShowdownClass()
 
   return (
     <>
@@ -72,6 +74,7 @@ export function FeltStage({
                 back={back}
                 dramatic={dramaticAnimation}
                 calm={calm}
+                faceClassName={showdownClass(card)}
               />
             ) : (
               <BoardSlot key={`slot-${i}`} />

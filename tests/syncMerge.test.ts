@@ -45,6 +45,7 @@ function profile(over: Partial<ProfileData> = {}): ProfileData {
     haptics: false,
     dramaticAnimation: true,
     chatBubbles: true,
+    showdownHighlight: true,
     daily: null,
     owned: [],
     deckFace: 'classic',

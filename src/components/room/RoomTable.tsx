@@ -17,6 +17,7 @@ import { ActionBar } from '@/components/table/ActionBar'
 import { HandsHelpDialog } from '@/components/table/HandsHelpDialog'
 import { HeroCards, HeroPanel, TableStyleContext } from '@/components/table/parts'
 import { FeltSeat, seatFaceSize } from '@/components/table/seat'
+import { ShowdownMarksContext, useShowdownMarks } from '@/components/table/showdownMarks'
 import { FeltStage } from '@/components/table/stage'
 import { TableFelt, TableRoom } from '@/components/table/surface'
 import { useSeatActions } from '@/components/table/useSeatActions'
@@ -113,6 +114,7 @@ export function RoomTable({
   const showOdds = useRoomOdds((s) => s.show)
   const tableStyle = useMemo(() => ({ ring, button: dealerButton }), [ring, dealerButton])
   const seatActions = useSeatActions(hand, handIndex)
+  const showdownMarks = useShowdownMarks(hand)
   const [helpOpen, setHelpOpen] = useState(false)
   const [codeCopied, markCodeCopied] = useCopied()
   const [leaveOpen, setLeaveOpen] = useState(false)
@@ -328,429 +330,434 @@ export function RoomTable({
 
   return (
     <TableStyleContext.Provider value={tableStyle}>
-      <MotionConfig reducedMotion="user">
-        <div data-felt className="relative isolate flex h-dvh w-full flex-col overflow-hidden">
-          <TableRoom venueId={view.venueId} accent={accent} />
-          {live && <TableAudio media={media} />}
+      <ShowdownMarksContext.Provider value={showdownMarks}>
+        <MotionConfig reducedMotion="user">
+          <div data-felt className="relative isolate flex h-dvh w-full flex-col overflow-hidden">
+            <TableRoom venueId={view.venueId} accent={accent} />
+            {live && <TableAudio media={media} />}
 
-          <AppBar
-            className="z-20"
-            leading="back"
-            showWordmark={false}
-            // Everybody at a table is signed in, and a phone's bar needs the room.
-            account={false}
-            backLabel={slow ? 'Back' : 'Leave'}
-            onBack={() => (slow || finished || out || spectating ? onLeave() : setLeaveOpen(true))}
-            title={
-              <>
-                {view.kind !== 'quick' ? (
-                  <button
-                    onClick={async () => {
-                      sound.play('tap')
-                      try {
-                        await navigator.clipboard.writeText(view.code)
-                        markCodeCopied()
-                      } catch {
-                        // No clipboard: the code is there to read out.
-                      }
-                    }}
-                    aria-label={`Copy room code ${view.code}`}
-                    className="text-sm font-medium text-muted-foreground transition hover:text-foreground"
-                  >
-                    {codeCopied ? 'Copied' : isMobile ? view.code : `Room ${view.code}`}
-                  </button>
-                ) : (
-                  <span className="text-sm font-medium text-muted-foreground">
-                    {venue?.name ?? 'Quick match'}
-                  </span>
-                )}
-                {/* On your move at a slow table, the time you have; a phone's bar has room for one line. */}
-                {moveLeft && isMobile ? (
-                  <span className="text-2xs tabular-nums text-foreground/80">{moveLeft}</span>
-                ) : (
-                  <span className="text-2xs tabular-nums text-muted-foreground/60">
-                    Blinds {view.smallBlind.toLocaleString()}/{view.bigBlind.toLocaleString()}
-                    {view.blindLevel > 0 && ` · L${view.blindLevel + 1}`}
-                    {moveLeft && <span className="text-foreground/80"> · {moveLeft}</span>}
-                  </span>
-                )}
-              </>
-            }
-            actions={
-              <>
-                {/* On a phone, camera and mic live in the corners of your own
+            <AppBar
+              className="z-20"
+              leading="back"
+              showWordmark={false}
+              // Everybody at a table is signed in, and a phone's bar needs the room.
+              account={false}
+              backLabel={slow ? 'Back' : 'Leave'}
+              onBack={() =>
+                slow || finished || out || spectating ? onLeave() : setLeaveOpen(true)
+              }
+              title={
+                <>
+                  {view.kind !== 'quick' ? (
+                    <button
+                      onClick={async () => {
+                        sound.play('tap')
+                        try {
+                          await navigator.clipboard.writeText(view.code)
+                          markCodeCopied()
+                        } catch {
+                          // No clipboard: the code is there to read out.
+                        }
+                      }}
+                      aria-label={`Copy room code ${view.code}`}
+                      className="text-sm font-medium text-muted-foreground transition hover:text-foreground"
+                    >
+                      {codeCopied ? 'Copied' : isMobile ? view.code : `Room ${view.code}`}
+                    </button>
+                  ) : (
+                    <span className="text-sm font-medium text-muted-foreground">
+                      {venue?.name ?? 'Quick match'}
+                    </span>
+                  )}
+                  {/* On your move at a slow table, the time you have; a phone's bar has room for one line. */}
+                  {moveLeft && isMobile ? (
+                    <span className="text-2xs tabular-nums text-foreground/80">{moveLeft}</span>
+                  ) : (
+                    <span className="text-2xs tabular-nums text-muted-foreground/60">
+                      Blinds {view.smallBlind.toLocaleString()}/{view.bigBlind.toLocaleString()}
+                      {view.blindLevel > 0 && ` · L${view.blindLevel + 1}`}
+                      {moveLeft && <span className="text-foreground/80"> · {moveLeft}</span>}
+                    </span>
+                  )}
+                </>
+              }
+              actions={
+                <>
+                  {/* On a phone, camera and mic live in the corners of your own
                     panel, by your thumb; help moves up here into their room. */}
-                {live && !isMobile && <MediaControls bar />}
-                <RailButton view={view} />
-                <JoinRequestsButton view={view} />
-                <ChatButton view={view} />
-                {slow && (
-                  <AppBarAction
-                    label="Table rules"
-                    onClick={() => {
-                      sound.play('tap')
-                      setRulesOpen(true)
-                    }}
-                  >
-                    <SlidersHorizontal className="size-4" />
-                  </AppBarAction>
-                )}
-                <StandingsButton view={view} hand={hand} />
-                {helpButton}
-              </>
-            }
-          />
-
-          {connection === 'reconnecting' && (
-            <div className="relative z-30 mx-auto mt-1 flex items-center gap-2 rounded-full bg-table-shade/85 px-3 py-1 text-2xs text-muted-foreground">
-              <WifiOff className="size-3" />{' '}
-              {spectating ? 'Reconnecting.' : 'Reconnecting. Your seat is kept.'}
-            </div>
-          )}
-
-          <div
-            className={cn(
-              'relative min-h-0 flex-1',
-              isMobile ? 'mx-0.5 mt-1' : 'mx-auto mt-2 w-full max-w-6xl',
-            )}
-          >
-            <TableFelt geometry={g} swatch={finish?.swatch} accent={accent} compact={isMobile} />
-            <FeltStage
-              dramaticAnimation={dramaticAnimation}
-              hand={hand}
-              handIndex={handIndex}
-              geometry={g}
-              seatPoint={seatPoint}
-              betPoint={betPoint}
-              back={cardBack}
-              compact={isMobile}
-              potWinners={potWinners}
+                  {live && !isMobile && <MediaControls bar />}
+                  <RailButton view={view} />
+                  <JoinRequestsButton view={view} />
+                  <ChatButton view={view} />
+                  {slow && (
+                    <AppBarAction
+                      label="Table rules"
+                      onClick={() => {
+                        sound.play('tap')
+                        setRulesOpen(true)
+                      }}
+                    >
+                      <SlidersHorizontal className="size-4" />
+                    </AppBarAction>
+                  )}
+                  <StandingsButton view={view} hand={hand} />
+                  {helpButton}
+                </>
+              }
             />
-            {seatsOnRail}
-            {live && (
-              <div className="absolute right-2 top-2 z-30 md:right-4 md:top-4">
-                <MediaProblem />
+
+            {connection === 'reconnecting' && (
+              <div className="relative z-30 mx-auto mt-1 flex items-center gap-2 rounded-full bg-table-shade/85 px-3 py-1 text-2xs text-muted-foreground">
+                <WifiOff className="size-3" />{' '}
+                {spectating ? 'Reconnecting.' : 'Reconnecting. Your seat is kept.'}
               </div>
             )}
-          </div>
 
-          {hero && me && (
             <div
               className={cn(
-                'relative z-20 flex items-stretch',
-                isMobile ? 'gap-3 px-3' : 'justify-center gap-6 px-6',
+                'relative min-h-0 flex-1',
+                isMobile ? 'mx-0.5 mt-1' : 'mx-auto mt-2 w-full max-w-6xl',
               )}
             >
-              <div
-                className={cn('flex items-end justify-center', isMobile && 'flex-1 basis-0 pl-2')}
-              >
-                <HeroCards
-                  hero={hero}
-                  hand={hand}
-                  size={isMobile ? 'hero' : 'board'}
-                  fanned={isMobile}
-                  tactile
-                  discarding={false}
-                  marked={marked}
-                  onToggle={(i) =>
-                    setMarked((m) => (m.includes(i) ? m.filter((x) => x !== i) : [...m, i]))
-                  }
-                  concealed={{
-                    back: cardBack,
-                    revealed: turned,
-                    onFlip: (i) =>
-                      setLookedAt((l) => {
-                        const cards = l.hand === handIndex ? l.cards : []
-                        return {
-                          hand: handIndex,
-                          cards: cards.includes(i) ? cards.filter((c) => c !== i) : [...cards, i],
-                        }
-                      }),
-                  }}
-                />
-              </div>
-              <div className={cn('relative flex', isMobile ? 'flex-1 basis-0' : 'w-44')}>
-                <SeatBubble seatId={hero.id} compact={isMobile} />
-                <HeroPanel
-                  hero={hero}
-                  avatar={me.avatar}
-                  hand={hand}
-                  equity={equity}
-                  hideOdds={!showOdds}
-                  concealed={!cardsUp}
-                  isButton={hero.id === buttonId}
-                  isActive={activeId === hero.id}
-                  corners={{
-                    ...(isMobile && live ? { left: <CameraToggle />, right: <MicToggle /> } : {}),
-                    bottomLeft: clock,
-                  }}
-                  face={face(hero.id, 36, hero.status === 'folded', () => setBig(hero.id))}
-                />
-              </div>
+              <TableFelt geometry={g} swatch={finish?.swatch} accent={accent} compact={isMobile} />
+              <FeltStage
+                dramaticAnimation={dramaticAnimation}
+                hand={hand}
+                handIndex={handIndex}
+                geometry={g}
+                seatPoint={seatPoint}
+                betPoint={betPoint}
+                back={cardBack}
+                compact={isMobile}
+                potWinners={potWinners}
+              />
+              {seatsOnRail}
+              {live && (
+                <div className="absolute right-2 top-2 z-30 md:right-4 md:top-4">
+                  <MediaProblem />
+                </div>
+              )}
             </div>
-          )}
 
-          <div
-            className={cn(
-              'relative z-20 w-full',
-              isMobile
-                ? 'px-3 pt-3 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]'
-                : 'mx-auto max-w-xl px-6 pt-4 pb-7',
-            )}
-          >
-            {/* The last seconds of a live turn, over the gap above the buttons. */}
-            {myTurn && !slow && !pending && view.dueAt !== null && view.dueKind === 'turn' && (
-              <TurnCountdown
-                dueAt={view.dueAt - clockOffset}
-                totalMs={turnMs}
+            {hero && me && (
+              <div
                 className={cn(
-                  'absolute top-0 z-30 -translate-y-1/2',
-                  isMobile ? 'inset-x-3' : 'inset-x-6',
+                  'relative z-20 flex items-stretch',
+                  isMobile ? 'gap-3 px-3' : 'justify-center gap-6 px-6',
                 )}
-              />
-            )}
-            {catching ? (
-              // What you missed, playing: the way back to the live table.
-              <div className="flex h-[56px] items-center justify-between gap-3 rounded-2xl bg-foreground/[0.04] px-4 ring-1 ring-foreground/10">
-                <span className="text-sm text-muted-foreground tabular-nums">
-                  Catching up · hand {handIndex}
-                </span>
-                <button
-                  onClick={catchUp.skip}
-                  className="rounded-full bg-foreground/[0.08] px-4 py-2 text-sm font-semibold transition hover:bg-foreground/[0.14] active:scale-[0.97]"
+              >
+                <div
+                  className={cn('flex items-end justify-center', isMobile && 'flex-1 basis-0 pl-2')}
                 >
-                  Skip
-                </button>
-              </div>
-            ) : hero && pending ? (
-              // Your move has gone; the row keeps its height until the table answers.
-              <div className="h-[56px]" aria-hidden />
-            ) : hero && !myTurn && !settled && view.you ? (
-              <PreActions
-                hand={hand}
-                handIndex={view.handIndex}
-                heroId={view.you}
-                pre={view.pre}
-                onSet={setPre}
-              />
-            ) : hero ? (
-              <ActionBar
-                hand={hand}
-                viewerId={view.you ?? undefined}
-                onAct={act}
-                marked={marked}
-                onDrawn={() => setMarked([])}
-              />
-            ) : (
-              <div className="flex w-full items-center justify-between gap-3 rounded-2xl border border-foreground/10 bg-foreground/[0.03] px-4 py-3">
-                <span className="text-sm text-muted-foreground">
-                  {me?.place
-                    ? `You finished ${ordinal(me.place)}. Watching it out.`
-                    : spectating
-                      ? 'Watching from the rail.'
-                      : me && me.stack > 0 && !finished
-                        ? 'You’re in from the next hand.'
-                        : 'Watching.'}
-                </span>
-                <div className="flex shrink-0 items-center gap-4">
-                  <AskToJoin view={view} />
-                  <button
-                    onClick={onLeave}
-                    className="shrink-0 text-sm font-medium underline underline-offset-4 transition hover:text-foreground"
-                  >
-                    Leave
-                  </button>
+                  <HeroCards
+                    hero={hero}
+                    hand={hand}
+                    size={isMobile ? 'hero' : 'board'}
+                    fanned={isMobile}
+                    tactile
+                    discarding={false}
+                    marked={marked}
+                    onToggle={(i) =>
+                      setMarked((m) => (m.includes(i) ? m.filter((x) => x !== i) : [...m, i]))
+                    }
+                    concealed={{
+                      back: cardBack,
+                      revealed: turned,
+                      onFlip: (i) =>
+                        setLookedAt((l) => {
+                          const cards = l.hand === handIndex ? l.cards : []
+                          return {
+                            hand: handIndex,
+                            cards: cards.includes(i) ? cards.filter((c) => c !== i) : [...cards, i],
+                          }
+                        }),
+                    }}
+                  />
+                </div>
+                <div className={cn('relative flex', isMobile ? 'flex-1 basis-0' : 'w-44')}>
+                  <SeatBubble seatId={hero.id} compact={isMobile} />
+                  <HeroPanel
+                    hero={hero}
+                    avatar={me.avatar}
+                    hand={hand}
+                    equity={equity}
+                    hideOdds={!showOdds}
+                    concealed={!cardsUp}
+                    isButton={hero.id === buttonId}
+                    isActive={activeId === hero.id}
+                    corners={{
+                      ...(isMobile && live ? { left: <CameraToggle />, right: <MicToggle /> } : {}),
+                      bottomLeft: clock,
+                    }}
+                    face={face(hero.id, 36, hero.status === 'folded', () => setBig(hero.id))}
+                  />
                 </div>
               </div>
             )}
-          </div>
 
-          <AnimatePresence>
-            {waitingOn.length > 0 && !askRebuy ? (
-              <motion.div
-                key="rebuy-wait"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 20 }}
-                className="pointer-events-none absolute inset-x-0 top-[54%] z-30 flex justify-center px-3"
-              >
-                <span className="rounded-3xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-2xl">
-                  Waiting for {waitingOn.map((p) => p.name).join(' and ')} to buy back in…
-                </span>
-              </motion.div>
-            ) : (
-              result &&
-              !showEnd &&
-              !askOut &&
-              !askRebuy && (
+            <div
+              className={cn(
+                'relative z-20 w-full',
+                isMobile
+                  ? 'px-3 pt-3 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]'
+                  : 'mx-auto max-w-xl px-6 pt-4 pb-7',
+              )}
+            >
+              {/* The last seconds of a live turn, over the gap above the buttons. */}
+              {myTurn && !slow && !pending && view.dueAt !== null && view.dueKind === 'turn' && (
+                <TurnCountdown
+                  dueAt={view.dueAt - clockOffset}
+                  totalMs={turnMs}
+                  className={cn(
+                    'absolute top-0 z-30 -translate-y-1/2',
+                    isMobile ? 'inset-x-3' : 'inset-x-6',
+                  )}
+                />
+              )}
+              {catching ? (
+                // What you missed, playing: the way back to the live table.
+                <div className="flex h-[56px] items-center justify-between gap-3 rounded-2xl bg-foreground/[0.04] px-4 ring-1 ring-foreground/10">
+                  <span className="text-sm text-muted-foreground tabular-nums">
+                    Catching up · hand {handIndex}
+                  </span>
+                  <button
+                    onClick={catchUp.skip}
+                    className="rounded-full bg-foreground/[0.08] px-4 py-2 text-sm font-semibold transition hover:bg-foreground/[0.14] active:scale-[0.97]"
+                  >
+                    Skip
+                  </button>
+                </div>
+              ) : hero && pending ? (
+                // Your move has gone; the row keeps its height until the table answers.
+                <div className="h-[56px]" aria-hidden />
+              ) : hero && !myTurn && !settled && view.you ? (
+                <PreActions
+                  hand={hand}
+                  handIndex={view.handIndex}
+                  heroId={view.you}
+                  pre={view.pre}
+                  onSet={setPre}
+                />
+              ) : hero ? (
+                <ActionBar
+                  hand={hand}
+                  viewerId={view.you ?? undefined}
+                  onAct={act}
+                  marked={marked}
+                  onDrawn={() => setMarked([])}
+                />
+              ) : (
+                <div className="flex w-full items-center justify-between gap-3 rounded-2xl border border-foreground/10 bg-foreground/[0.03] px-4 py-3">
+                  <span className="text-sm text-muted-foreground">
+                    {me?.place
+                      ? `You finished ${ordinal(me.place)}. Watching it out.`
+                      : spectating
+                        ? 'Watching from the rail.'
+                        : me && me.stack > 0 && !finished
+                          ? 'You’re in from the next hand.'
+                          : 'Watching.'}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-4">
+                    <AskToJoin view={view} />
+                    <button
+                      onClick={onLeave}
+                      className="shrink-0 text-sm font-medium underline underline-offset-4 transition hover:text-foreground"
+                    >
+                      Leave
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <AnimatePresence>
+              {waitingOn.length > 0 && !askRebuy ? (
                 <motion.div
-                  key={`r-${handIndex}`}
+                  key="rebuy-wait"
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 20 }}
                   className="pointer-events-none absolute inset-x-0 top-[54%] z-30 flex justify-center px-3"
                 >
                   <span className="rounded-3xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-2xl">
-                    {result}
+                    Waiting for {waitingOn.map((p) => p.name).join(' and ')} to buy back in…
                   </span>
                 </motion.div>
-              )
-            )}
-            {showEnd && me && (
-              <EndCard
-                key="end"
-                won={me.place === 1}
-                place={me.place}
-                prize={
-                  won || me.place === 1
-                    ? Math.floor(
-                        view.prize / Math.max(1, view.players.filter((p) => p.place === 1).length),
-                      )
-                    : 0
-                }
-                leaveLabel={slow ? 'Done' : 'Back to multiplayer'}
-                onLeave={onLeave}
-              >
-                <StandingsList view={view} className="w-full max-w-sm text-left" />
-              </EndCard>
-            )}
-          </AnimatePresence>
-
-          {me && me.rebuyUntil !== null && (
-            <RebuyDialog
-              open={askRebuy}
-              until={me.rebuyUntil - clockOffset}
-              wait={view.settings.rebuyWait ?? 15}
-              chips={view.buyInChips}
-              buyIn={view.buyIn}
-              forRoll={view.settings.forRoll}
-              cap={view.settings.rebuys ?? 0}
-              taken={me.rebuys}
-              onRebuy={rebuy}
-              onDecline={() => {
-                // Saying no already answers the knocked-out popup: stay and watch.
-                writeFlag(outKey)
-                setWatching(true)
-                declineRebuy()
-              }}
-            />
-          )}
-
-          <Dialog
-            open={askOut}
-            // Closing it any other way keeps you at the table, which is what
-            // somebody dismissing a popup most likely means.
-            onOpenChange={(open) => {
-              if (!open) keepWatching()
-            }}
-          >
-            <DialogContent className="sm:max-w-sm">
-              <DialogHeader>
-                <DialogTitle>Knocked out</DialogTitle>
-              </DialogHeader>
-              <p className="text-sm text-muted-foreground">
-                {me?.place ? `You finished ${ordinal(me.place)}. ` : ''}Stay at the table and watch
-                the rest of the game, or leave now.
-              </p>
-              <div className="mt-2 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.play('tap')
-                    onLeave()
-                  }}
-                  className="flex-1 rounded-2xl bg-foreground/[0.08] py-3 font-semibold transition hover:bg-foreground/[0.14]"
+              ) : (
+                result &&
+                !showEnd &&
+                !askOut &&
+                !askRebuy && (
+                  <motion.div
+                    key={`r-${handIndex}`}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 20 }}
+                    className="pointer-events-none absolute inset-x-0 top-[54%] z-30 flex justify-center px-3"
+                  >
+                    <span className="rounded-3xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-2xl">
+                      {result}
+                    </span>
+                  </motion.div>
+                )
+              )}
+              {showEnd && me && (
+                <EndCard
+                  key="end"
+                  won={me.place === 1}
+                  place={me.place}
+                  prize={
+                    won || me.place === 1
+                      ? Math.floor(
+                          view.prize /
+                            Math.max(1, view.players.filter((p) => p.place === 1).length),
+                        )
+                      : 0
+                  }
+                  leaveLabel={slow ? 'Done' : 'Back to multiplayer'}
+                  onLeave={onLeave}
                 >
-                  Leave the table
-                </button>
-                <button
-                  type="button"
-                  onClick={keepWatching}
-                  className="flex-1 rounded-2xl bg-primary py-3 font-semibold text-primary-foreground transition hover:bg-primary/90"
-                >
-                  Keep watching
-                </button>
-              </div>
-            </DialogContent>
-          </Dialog>
+                  <StandingsList view={view} className="w-full max-w-sm text-left" />
+                </EndCard>
+              )}
+            </AnimatePresence>
 
-          <AnimatePresence>
-            {big && bigVideo && (
-              <FaceViewer
-                key={big}
-                video={bigVideo}
-                voice={voiceOf(big)}
-                name={big === view.you ? 'You' : (meta.get(big)?.name ?? '')}
-                mirrored={big === view.you}
-                onClose={() => setBig(null)}
+            {me && me.rebuyUntil !== null && (
+              <RebuyDialog
+                open={askRebuy}
+                until={me.rebuyUntil - clockOffset}
+                wait={view.settings.rebuyWait ?? 15}
+                chips={view.buyInChips}
+                buyIn={view.buyIn}
+                forRoll={view.settings.forRoll}
+                cap={view.settings.rebuys ?? 0}
+                taken={me.rebuys}
+                onRebuy={rebuy}
+                onDecline={() => {
+                  // Saying no already answers the knocked-out popup: stay and watch.
+                  writeFlag(outKey)
+                  setWatching(true)
+                  declineRebuy()
+                }}
               />
             )}
-          </AnimatePresence>
-          <PlayerSheet
-            seat={menu ? (meta.get(menu) ?? null) : null}
-            onClose={() => setMenu(null)}
-            isHost={view.isHost && !meta.get(menu ?? '')?.standing}
-            blocked={menu ? view.blocked.includes(menu) : false}
-            cameraOn={menu ? Boolean(media[menu]?.camera) : false}
-            micOn={menu ? Boolean(media[menu]?.mic) : false}
-            onShowCamera={() => menu && setBig(menu)}
-            removeNote="They’re folded out after this hand and can’t rejoin."
-          />
-          <HandsHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
-          {slow && (
-            <RoomRulesDialog
-              open={rulesOpen}
-              onOpenChange={setRulesOpen}
-              settings={view.settings}
-              buyIn={view.buyIn}
-              slow
+
+            <Dialog
+              open={askOut}
+              // Closing it any other way keeps you at the table, which is what
+              // somebody dismissing a popup most likely means.
+              onOpenChange={(open) => {
+                if (!open) keepWatching()
+              }}
             >
-              {onLeaveGame && !finished && !out && (
-                <button
-                  onClick={() => {
-                    sound.play('tap')
-                    setRulesOpen(false)
-                    setLeaveOpen(true)
-                  }}
-                  className="mt-1 w-full rounded-2xl bg-foreground/[0.06] py-3 text-sm font-semibold text-suit-red transition hover:bg-foreground/[0.1]"
-                >
-                  Leave this game
-                </button>
+              <DialogContent className="sm:max-w-sm">
+                <DialogHeader>
+                  <DialogTitle>Knocked out</DialogTitle>
+                </DialogHeader>
+                <p className="text-sm text-muted-foreground">
+                  {me?.place ? `You finished ${ordinal(me.place)}. ` : ''}Stay at the table and
+                  watch the rest of the game, or leave now.
+                </p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.play('tap')
+                      onLeave()
+                    }}
+                    className="flex-1 rounded-2xl bg-foreground/[0.08] py-3 font-semibold transition hover:bg-foreground/[0.14]"
+                  >
+                    Leave the table
+                  </button>
+                  <button
+                    type="button"
+                    onClick={keepWatching}
+                    className="flex-1 rounded-2xl bg-primary py-3 font-semibold text-primary-foreground transition hover:bg-primary/90"
+                  >
+                    Keep watching
+                  </button>
+                </div>
+              </DialogContent>
+            </Dialog>
+
+            <AnimatePresence>
+              {big && bigVideo && (
+                <FaceViewer
+                  key={big}
+                  video={bigVideo}
+                  voice={voiceOf(big)}
+                  name={big === view.you ? 'You' : (meta.get(big)?.name ?? '')}
+                  mirrored={big === view.you}
+                  onClose={() => setBig(null)}
+                />
               )}
-            </RoomRulesDialog>
-          )}
-          <Dialog open={leaveOpen} onOpenChange={setLeaveOpen}>
-            <DialogContent className="sm:max-w-sm">
-              <DialogHeader>
-                <DialogTitle>{slow ? 'Leave this game?' : 'Leave the table?'}</DialogTitle>
-              </DialogHeader>
-              <p className="text-sm text-muted-foreground">
-                {slow
-                  ? 'Your hands are folded for you until you’re out. Open the game again before then and you can carry on.'
-                  : 'Your chips stay in the game and your hands are folded for you until you are out. Come back with the same code before then and you can carry on.'}
-              </p>
-              <div className="mt-2 flex gap-2">
-                <button
-                  onClick={() => setLeaveOpen(false)}
-                  className="flex-1 rounded-2xl bg-foreground/[0.08] py-3 font-semibold transition hover:bg-foreground/[0.14]"
-                >
-                  Stay
-                </button>
-                <button
-                  onClick={() => {
-                    setLeaveOpen(false)
-                    if (slow && onLeaveGame) onLeaveGame()
-                    else onLeave()
-                  }}
-                  className="flex-1 rounded-2xl bg-primary py-3 font-semibold text-primary-foreground transition hover:bg-primary/90"
-                >
-                  Leave
-                </button>
-              </div>
-            </DialogContent>
-          </Dialog>
-        </div>
-      </MotionConfig>
+            </AnimatePresence>
+            <PlayerSheet
+              seat={menu ? (meta.get(menu) ?? null) : null}
+              onClose={() => setMenu(null)}
+              isHost={view.isHost && !meta.get(menu ?? '')?.standing}
+              blocked={menu ? view.blocked.includes(menu) : false}
+              cameraOn={menu ? Boolean(media[menu]?.camera) : false}
+              micOn={menu ? Boolean(media[menu]?.mic) : false}
+              onShowCamera={() => menu && setBig(menu)}
+              removeNote="They’re folded out after this hand and can’t rejoin."
+            />
+            <HandsHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+            {slow && (
+              <RoomRulesDialog
+                open={rulesOpen}
+                onOpenChange={setRulesOpen}
+                settings={view.settings}
+                buyIn={view.buyIn}
+                slow
+              >
+                {onLeaveGame && !finished && !out && (
+                  <button
+                    onClick={() => {
+                      sound.play('tap')
+                      setRulesOpen(false)
+                      setLeaveOpen(true)
+                    }}
+                    className="mt-1 w-full rounded-2xl bg-foreground/[0.06] py-3 text-sm font-semibold text-suit-red transition hover:bg-foreground/[0.1]"
+                  >
+                    Leave this game
+                  </button>
+                )}
+              </RoomRulesDialog>
+            )}
+            <Dialog open={leaveOpen} onOpenChange={setLeaveOpen}>
+              <DialogContent className="sm:max-w-sm">
+                <DialogHeader>
+                  <DialogTitle>{slow ? 'Leave this game?' : 'Leave the table?'}</DialogTitle>
+                </DialogHeader>
+                <p className="text-sm text-muted-foreground">
+                  {slow
+                    ? 'Your hands are folded for you until you’re out. Open the game again before then and you can carry on.'
+                    : 'Your chips stay in the game and your hands are folded for you until you are out. Come back with the same code before then and you can carry on.'}
+                </p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    onClick={() => setLeaveOpen(false)}
+                    className="flex-1 rounded-2xl bg-foreground/[0.08] py-3 font-semibold transition hover:bg-foreground/[0.14]"
+                  >
+                    Stay
+                  </button>
+                  <button
+                    onClick={() => {
+                      setLeaveOpen(false)
+                      if (slow && onLeaveGame) onLeaveGame()
+                      else onLeave()
+                    }}
+                    className="flex-1 rounded-2xl bg-primary py-3 font-semibold text-primary-foreground transition hover:bg-primary/90"
+                  >
+                    Leave
+                  </button>
+                </div>
+              </DialogContent>
+            </Dialog>
+          </div>
+        </MotionConfig>
+      </ShowdownMarksContext.Provider>
     </TableStyleContext.Provider>
   )
 }

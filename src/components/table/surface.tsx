@@ -207,11 +207,19 @@ export function BoardSlot() {
   )
 }
 
-function BoardCardSides({ card, back }: { card: Card; back: CardBackDesign }) {
+function BoardCardSides({
+  card,
+  back,
+  faceClassName,
+}: {
+  card: Card
+  back: CardBackDesign
+  faceClassName?: string
+}) {
   return (
     <>
       <div style={{ backfaceVisibility: 'hidden' }}>
-        <PlayingCard card={card} size="felt" />
+        <PlayingCard card={card} size="felt" className={faceClassName} />
       </div>
       <div
         className="absolute inset-0"
@@ -227,7 +235,15 @@ function BoardCardSides({ card, back }: { card: Card; back: CardBackDesign }) {
 // or on a later street while the previous deal is still in flight.
 const boardDeals = new WeakMap<Element, Promise<void>>()
 
-function DroppedBoardCard({ card, back }: { card: Card; back: CardBackDesign }) {
+function DroppedBoardCard({
+  card,
+  back,
+  faceClassName,
+}: {
+  card: Card
+  back: CardBackDesign
+  faceClassName?: string
+}) {
   const slot = useRef<HTMLDivElement>(null)
   const flight = useRef<HTMLDivElement>(null)
   const sides = useRef<HTMLDivElement>(null)
@@ -328,7 +344,7 @@ function DroppedBoardCard({ card, back }: { card: Card; back: CardBackDesign }) 
   }, [rank])
 
   return (
-    <div ref={slot} className="invisible relative rounded-xl">
+    <div ref={slot} data-board-slot className="invisible relative rounded-xl">
       {rank >= RANKS.indexOf('J') && (
         <span
           ref={glow}
@@ -353,7 +369,7 @@ function DroppedBoardCard({ card, back }: { card: Card; back: CardBackDesign }) 
         style={{ perspective: 600 }}
       >
         <div ref={sides} className="relative" style={{ transformStyle: 'preserve-3d' }}>
-          <BoardCardSides card={card} back={back} />
+          <BoardCardSides card={card} back={back} faceClassName={faceClassName} />
         </div>
       </div>
     </div>
@@ -408,12 +424,15 @@ export function BoardCard({
   back,
   dramatic,
   calm,
+  faceClassName,
 }: {
   card: Card
   index: number
   back: CardBackDesign
   dramatic: boolean
   calm: boolean
+  /** On the card's face, clear of the deal's transforms (the showdown highlight). */
+  faceClassName?: string
 }) {
   // Changing the setting mid-hand applies to the next deal.
   const [drop] = useState(dramatic)
@@ -421,15 +440,16 @@ export function BoardCard({
   if (calm) {
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}>
-        <PlayingCard card={card} size="felt" />
+        <PlayingCard card={card} size="felt" className={faceClassName} />
       </motion.div>
     )
   }
-  if (drop) return <DroppedBoardCard card={card} back={back} />
+  if (drop) return <DroppedBoardCard card={card} back={back} faceClassName={faceClassName} />
   const delay = index < 3 ? index * 0.13 : 0.05
   return (
     <motion.div
       ref={flipSlot}
+      data-board-slot
       style={{ perspective: 900 }}
       initial={{ opacity: 0, y: -26, scale: 0.9 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -446,7 +466,7 @@ export function BoardCard({
           if (flipSlot.current) flipSlot.current.dataset.landed = 'true'
         }}
       >
-        <BoardCardSides card={card} back={back} />
+        <BoardCardSides card={card} back={back} faceClassName={faceClassName} />
       </motion.div>
     </motion.div>
   )

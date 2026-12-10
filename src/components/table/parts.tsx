@@ -28,6 +28,7 @@ import type { AvatarSpec } from '@/lib/avatar'
 import { useMoney } from '@/lib/useMoney'
 import { cn, formatWinPct } from '@/lib/utils'
 import { HoleCard } from './HoleCard'
+import { useShowdownClass } from './showdownMarks'
 
 /**
  * The player's own furniture — the ring on their avatar and the dealer button
@@ -274,6 +275,7 @@ export function HeroCards({
   }
 }) {
   const folded = hero.status === 'folded'
+  const showdownClass = useShowdownClass()
   const isUp = (i: number) => !concealed || concealed.revealed.includes(i)
   const allUp = hero.hole.every((_, i) => isUp(i))
   const nickname = allUp ? nicknameFor(hero.hole) : undefined
@@ -294,6 +296,8 @@ export function HeroCards({
           // and it has to read at a glance across five of them.
           isMarked && 'translate-y-3 opacity-40 saturate-50',
         )
+        // The showdown highlight goes on the face itself, clear of the fan.
+        const mark = isUp(i) ? showdownClass(card) : undefined
         // Key by the card so a new deal re-mounts and replays the animation.
         const dealt = concealed ? (
           <HoleCard
@@ -305,7 +309,7 @@ export function HeroCards({
             faceUp={isUp(i)}
             onPeeled={isUp(i) ? undefined : () => concealed.onFlip(i)}
             className={cardClass}
-            faceClassName={cn(folded && 'shadow-none dark:shadow-none')}
+            faceClassName={cn(folded && 'shadow-none dark:shadow-none', mark)}
           />
         ) : (
           <DealtCard
@@ -313,7 +317,7 @@ export function HeroCards({
             index={i}
             card={card}
             size={size}
-            className={cardClass}
+            className={cn(cardClass, mark)}
           />
         )
         const held =

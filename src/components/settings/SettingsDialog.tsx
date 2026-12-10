@@ -48,6 +48,7 @@ export function SettingsDialog({
           <SoundSection />
           <HapticsSection />
           <DramaticAnimationSection />
+          <ShowdownHighlightSection />
           <TableTalkSection />
           <ChatBubblesSection />
           <HandCoachingSection />
@@ -179,6 +180,23 @@ function DramaticAnimationSection() {
     <ToggleRow
       label="Dramatic animation"
       hint="Community cards drop onto the felt. Higher ranks make neighboring cards hop higher."
+      checked={enabled}
+      onChange={() => {
+        sound.play('tap')
+        setEnabled(!enabled)
+      }}
+    />
+  )
+}
+
+/** At a showdown, the five cards that won stand out and the rest step back. */
+function ShowdownHighlightSection() {
+  const enabled = useProfile((s) => s.showdownHighlight)
+  const setEnabled = useProfile((s) => s.setShowdownHighlight)
+  return (
+    <ToggleRow
+      label="Highlight the winning hand"
+      hint="When cards are shown at the end of a hand, the five that won stand out and the rest dim."
       checked={enabled}
       onChange={() => {
         sound.play('tap')
