@@ -210,10 +210,13 @@ as a bubble beside their seat. **Settings → Chat bubbles** turns the bubbles o
   limit. Past that the sender gets `slow-down`, which the panel shows.
 - **Blocks apply.** Somebody blocked with the speaker, either way round, is not sent the line.
 - **Quick messages** (`lib/multiplayer/quickChat.ts`): a picker above the box, put away with the
-  smiley button, with three tabs, the last one remembered on the device. **Emoji** (16, none about
+  smiley button, with four tabs, the last one remembered on the device. **Emoji** (16, none about
   money or casinos), **Gamer** (GG, Nice try, LOL, OMG, WTF, Noob, Skill issue, Get rekt, AFK,
-  I lagged) and **Bard**, the same terms as Shakespeare would say them, each shown beside its
-  everyday term. A tap sends at once; an emoji goes into the box instead if you have started
+  I lagged), **Bard**, the same terms as Shakespeare would say them, each shown beside its
+  everyday term, and **Tiếng Việt** (2026-12-10: Đánh hay!, Đỉnh quá, Ăn may thôi, Chúc may mắn,
+  Cay quá, Bịp à?, Không tin đâu, Toang rồi, Tất tay luôn!, Suy nghĩ lâu thế?, Đợi chút nhé,
+  Mạng lag quá), shown to everybody, with the English sense as a tooltip; no insults and nothing
+  about money (gỡ, cháy túi, tiền). A tap sends at once; an emoji goes into the box instead if you have started
   typing. They are ordinary lines, so every rule above applies; after `slow-down` the picker greys
   out for 1.5 s. The plainly hostile lines (STFU, "you are useless", "hacker"...) are left out.
 - **Bubbles:** one to three emoji on their own are drawn large with no bubble; a Bard line is in

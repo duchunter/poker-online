@@ -13,7 +13,13 @@ import {
   type ChatLine,
 } from '@/lib/multiplayer/chat'
 import { parseClientMessage } from '@/lib/multiplayer/protocol'
-import { isBardLine, isEmojiOnly, QUICK_EMOJI, QUICK_TERMS } from '@/lib/multiplayer/quickChat'
+import {
+  isBardLine,
+  isEmojiOnly,
+  QUICK_EMOJI,
+  QUICK_TERMS,
+  QUICK_VI,
+} from '@/lib/multiplayer/quickChat'
 
 const line = (id: string, text = 'hi'): ChatLine => ({
   id,
@@ -82,7 +88,11 @@ test('a bubble stays longer for a longer line, within bounds', (t) => {
 // --- the quick picker --------------------------------------------------------
 
 test('every quick line is sent as it is written: it survives cleanChat unchanged', (t) => {
-  const lines = [...QUICK_EMOJI, ...QUICK_TERMS.flatMap((q) => [q.term, q.bard])]
+  const lines = [
+    ...QUICK_EMOJI,
+    ...QUICK_TERMS.flatMap((q) => [q.term, q.bard]),
+    ...QUICK_VI.map((q) => q.text),
+  ]
   for (const text of lines) t.is(cleanChat(text), text, text)
 })
 
@@ -92,6 +102,7 @@ test('quick lines are unique, so a tap is never ambiguous', (t) => {
   t.is(new Set(terms).size, terms.length)
   t.is(new Set(bards).size, bards.length)
   t.is(new Set(QUICK_EMOJI).size, QUICK_EMOJI.length)
+  t.is(new Set(QUICK_VI.map((q) => q.text)).size, QUICK_VI.length)
 })
 
 test('the picker has the terms asked for, each with a bard line', (t) => {
@@ -100,6 +111,17 @@ test('the picker has the terms asked for, each with a bard line', (t) => {
     t.true(terms.includes(term), term)
   }
   t.is(QUICK_TERMS.find((q) => q.term === 'GG')?.bard, 'A fine battle, good sir')
+})
+
+test('the Vietnamese lines are precomposed, glossed and free of money talk', (t) => {
+  t.is(QUICK_VI.length, 12)
+  for (const q of QUICK_VI) {
+    t.is(q.text, q.text.normalize('NFC'), q.text)
+    t.true(q.gloss.length > 0, q.text)
+    for (const word of ['tiền', 'gỡ', 'cháy túi', 'đô'])
+      t.false(q.text.toLowerCase().includes(word), q.text)
+  }
+  t.false(isBardLine('Đánh hay!'))
 })
 
 test('no emoji in the picker reads as money or a casino', (t) => {

@@ -13,7 +13,13 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { MessageCircle, SendHorizontal, Smile, X } from 'lucide-react'
 import { cleanName } from '@/lib/multiplayer/protocol'
 import { bubbleMs, MAX_CHAT, type ChatLine } from '@/lib/multiplayer/chat'
-import { isBardLine, isEmojiOnly, QUICK_EMOJI, QUICK_TERMS } from '@/lib/multiplayer/quickChat'
+import {
+  isBardLine,
+  isEmojiOnly,
+  QUICK_EMOJI,
+  QUICK_TERMS,
+  QUICK_VI,
+} from '@/lib/multiplayer/quickChat'
 import type { RoomView } from '@/lib/multiplayer/view'
 import { sound } from '@/lib/sound'
 import { useIsMobile } from '@/lib/useMediaQuery'
@@ -272,17 +278,18 @@ function ChatPanel({ view, onClose }: { view: RoomView; onClose: () => void }) {
   )
 }
 
-type QuickTab = 'emoji' | 'gamer' | 'bard'
+type QuickTab = 'emoji' | 'gamer' | 'bard' | 'vi'
 
 const QUICK_TABS: { id: QuickTab; label: string }[] = [
   { id: 'emoji', label: 'Emoji' },
   { id: 'gamer', label: 'Gamer' },
   { id: 'bard', label: 'Bard' },
+  { id: 'vi', label: 'Tiếng Việt' },
 ]
 
 /**
- * One-tap lines: emoji, gamer talk, and the same talk as a bard says it. The
- * tab you were on is remembered on this device.
+ * One-tap lines: emoji, gamer talk, the same talk as a bard says it, and
+ * Vietnamese table talk. The tab you were on is remembered on this device.
  */
 function QuickPicker({
   disabled,
@@ -352,6 +359,21 @@ function QuickPicker({
               </button>
             ))}
           </div>
+        ) : tab === 'vi' ? (
+          <div lang="vi" className="flex flex-wrap gap-1">
+            {QUICK_VI.map((q) => (
+              <button
+                key={q.text}
+                type="button"
+                disabled={disabled}
+                onClick={() => onSay(q.text)}
+                title={q.gloss}
+                className={cn(chip, 'px-2.5 py-1.5 text-xs font-medium')}
+              >
+                {q.text}
+              </button>
+            ))}
+          </div>
         ) : (
           <div className="flex flex-col gap-1">
             {QUICK_TERMS.map((q) => (
@@ -381,7 +403,7 @@ const PICKER_KEY = 'pip.chatPicker'
 function readTab(): QuickTab {
   try {
     const v = localStorage.getItem(TAB_KEY)
-    return v === 'gamer' || v === 'bard' ? v : 'emoji'
+    return v === 'gamer' || v === 'bard' || v === 'vi' ? v : 'emoji'
   } catch {
     return 'emoji'
   }
