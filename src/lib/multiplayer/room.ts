@@ -44,6 +44,7 @@ import {
   startHand,
   type Action,
   type HandState,
+  type Street,
 } from '@/lib/poker/engine'
 import { type AiProfile, decideAction } from '@/lib/poker/ai/policy'
 import { createTableMemory, observeAction, type TableMemory } from '@/lib/poker/ai/memory'
@@ -86,7 +87,21 @@ export const TURN_MS = 30_000
 export const AWAY_TURN_MS = 8_000
 /** The pause after a hand, before the next deal. Longer when cards were shown. */
 export const NEXT_HAND_MS = 2_800
-export const SHOWDOWN_HAND_MS = 5_000
+/**
+ * Seconds the cards stay up after a showdown, unless the host of a private
+ * live room chose otherwise. Any whole number in the range is allowed; the
+ * presets are `SHOWDOWN_CHOICES` (config/roomRules).
+ */
+export const SHOWDOWN_SECONDS = 5
+export const MIN_SHOWDOWN_SECONDS = 3
+export const MAX_SHOWDOWN_SECONDS = 30
+/**
+ * An all-in's missing board cards land one at a time on the felt, each taking
+ * up to this long (`DroppedBoardCard`), and then need a moment to be read. A
+ * short showdown never deals over them.
+ */
+const RUNOUT_CARD_MS = 650
+const RUNOUT_READ_MS = 1_000
 /** A quick-match table waits this long for everyone it matched to connect. */
 export const QUICK_START_MS = 15_000
 /** A room nobody has started, or a finished one, is cleared after this. */
@@ -167,6 +182,8 @@ export interface RoomSettings {
   rebuys?: RebuyCap
   /** Private live rooms with buy-ins: how long a busted player has to decide. Absent is 15 s. */
   rebuyWait?: RebuyWait
+  /** Private live rooms: seconds between a showdown and the next deal. Absent is `SHOWDOWN_SECONDS`. */
+  showdownSeconds?: number
   /**
    * Private live rooms: whether somebody watching may ask to join once the game
    * is dealt. Absent (rooms stored before it, and every other kind) is off.
@@ -757,6 +774,10 @@ export function configure(state: RoomState, userId: string, patch: Partial<RoomS
     if (!REBUY_WAITS.includes(settings.rebuyWait)) return fail('bad-settings')
     if (state.kind !== 'private') return fail('bad-settings')
   }
+  if (settings.showdownSeconds !== undefined) {
+    if (!validShowdownSeconds(settings.showdownSeconds)) return fail('bad-settings')
+    if (state.kind !== 'private') return fail('bad-settings')
+  }
   if (settings.lateJoin !== undefined) {
     if (typeof settings.lateJoin !== 'boolean') return fail('bad-settings')
     if (state.kind !== 'private' && settings.lateJoin) return fail('bad-settings')
@@ -774,6 +795,16 @@ export function configure(state: RoomState, userId: string, patch: Partial<RoomS
     return fail('bad-settings')
   }
   return ok(bump({ ...state, settings, maxSeats: settings.seats }))
+}
+
+/** Whole seconds within the range a host may pick. */
+export function validShowdownSeconds(v: unknown): v is number {
+  return (
+    typeof v === 'number' &&
+    Number.isInteger(v) &&
+    v >= MIN_SHOWDOWN_SECONDS &&
+    v <= MAX_SHOWDOWN_SECONDS
+  )
 }
 
 function validEnding(e: SlowEnding | undefined): boolean {
@@ -1374,6 +1405,25 @@ export function timeoutAction(hand: HandState): Action {
   return legal?.canCheck ? { type: 'check' } : { type: 'fold' }
 }
 
+/** Board cards out while each street is bet. A street not listed deals no board after it. */
+const BOARD_ON: Partial<Record<Street, number>> = { preflop: 0, flop: 3, turn: 4 }
+
+/**
+ * The pause between a finished hand and the next deal. After a showdown it is
+ * the host's choice, held longer only when an all-in's board is still landing.
+ */
+export function handPauseMs(
+  hand: HandState,
+  settings: Pick<RoomSettings, 'showdownSeconds'>,
+): number {
+  if (!hand.result?.showdown) return NEXT_HAND_MS
+  const chosen = (settings.showdownSeconds ?? SHOWDOWN_SECONDS) * 1000
+  // No action at all is everybody all-in on the blinds: the whole board ran out.
+  const board = hand.community.length
+  const runout = board - (BOARD_ON[hand.actions.at(-1)?.street ?? 'preflop'] ?? board)
+  return Math.max(chosen, runout * RUNOUT_CARD_MS + RUNOUT_READ_MS)
+}
+
 /**
  * The end of a hand: stacks back onto the seats, and anybody who busted gets
  * their place.
@@ -1415,8 +1465,7 @@ function settle(state: RoomState, now: number): RoomState {
   const settled = { ...state, players, history }
   if (alive <= 1) return endOrWait(settled, now)
   if (slowEnded(settled, now)) return finishOnChips(settled, now)
-  const pause = hand.result?.showdown ? SHOWDOWN_HAND_MS : NEXT_HAND_MS
-  return schedule(settled, now + pause, 'next-hand')
+  return schedule(settled, now + handPauseMs(hand, state.settings), 'next-hand')
 }
 
 /**

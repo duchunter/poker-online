@@ -23,6 +23,7 @@ export function ActionBar({
   onDrawn,
   viewerId = 'hero',
   onAct,
+  locked = false,
 }: {
   hand: HandState
   /** Five-Card Draw: the cards the hero has marked to throw away. */
@@ -33,6 +34,8 @@ export function ActionBar({
   viewerId?: string
   /** Where a move goes. The game store unless told otherwise (a multiplayer room). */
   onAct?: (action: Action) => void
+  /** A move has gone and the table hasn't answered yet: nothing can be pressed. */
+  locked?: boolean
 }) {
   const localAct = useGame((s) => s.act)
   const act = onAct ?? localAct
@@ -46,12 +49,7 @@ export function ActionBar({
   const hero = hand.players[hand.toActIndex]
   const isHeroTurn = hero?.id === viewerId && !!legal
 
-  // Match the real button row's height exactly (py-4 + text-base = 56px) so the
-  // bar appearing/clearing on the hero's turn never resizes the layout — that
-  // resize is what nudges the community cards.
-  if (!isHeroTurn || !legal) {
-    return <div className="h-[56px]" aria-hidden />
-  }
+  if (!isHeroTurn || !legal || locked) return <IdleActions hand={hand} viewerId={viewerId} />
 
   const pot = potSize(hand)
   const isAllIn = raiseTo >= legal.maxRaiseTo
@@ -98,11 +96,9 @@ export function ActionBar({
 
   return (
     <>
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex gap-2"
-      >
+      {/* Always three, each in its own third. One that can't be used is
+          disabled, never dropped: the others must not move under a thumb. */}
+      <div className={ROW}>
         <Pill onClick={() => act({ type: 'fold' })} tone="ghost">
           Fold
         </Pill>
@@ -111,12 +107,10 @@ export function ActionBar({
         ) : (
           <Pill onClick={() => act({ type: 'call' })}>Call {money(legal.callAmount)}</Pill>
         )}
-        {(legal.canBet || legal.canRaise) && (
-          <Pill onClick={openSizer} tone="primary">
-            {legal.canBet ? 'Bet' : 'Raise'}
-          </Pill>
-        )}
-      </motion.div>
+        <Pill onClick={openSizer} tone="primary" disabled={!legal.canBet && !legal.canRaise}>
+          {legal.canBet ? 'Bet' : 'Raise'}
+        </Pill>
+      </div>
 
       <Dialog open={sizerOpen} onOpenChange={setSizerOpen}>
         <DialogContent className="sm:max-w-xs">
@@ -203,23 +197,54 @@ export function ActionBar({
   )
 }
 
+/** Three equal columns, whatever the labels say. Shared with a room's `PreActions`. */
+export const ROW = 'grid grid-cols-3 gap-2'
+
+/**
+ * The three buttons while none of them can be used: somebody else is to act,
+ * you are out of the hand, or it is over. Same places and height as the live
+ * ones, so your turn only lights them up.
+ */
+export function IdleActions({ hand, viewerId }: { hand: HandState; viewerId: string }) {
+  const money = useMoney()
+  // A discard has one button of its own, so the three would be the wrong ones.
+  // Same height as the row, so the felt above never resizes.
+  if (hand.street === 'draw') return <div className="h-[56px]" aria-hidden />
+  const me = hand.players.find((p) => p.id === viewerId)
+  const live = me?.status === 'active' && !hand.result
+  const owed = live ? Math.min(me.stack, Math.max(0, hand.currentBet - me.committedThisStreet)) : 0
+  return (
+    <div className={ROW}>
+      <Pill disabled>Fold</Pill>
+      <Pill disabled>{owed > 0 ? `Call ${money(owed)}` : 'Check'}</Pill>
+      <Pill disabled>{live && hand.currentBet > 0 ? 'Raise' : 'Bet'}</Pill>
+    </div>
+  )
+}
+
 function Pill({
   children,
   onClick,
   tone = 'default',
+  disabled = false,
 }: {
   children: React.ReactNode
-  onClick: () => void
+  onClick?: () => void
   tone?: 'default' | 'primary' | 'ghost'
+  disabled?: boolean
 }) {
   return (
     <button
       onClick={onClick}
+      disabled={disabled}
       className={cn(
-        'flex-1 rounded-2xl py-4 text-base font-semibold transition active:scale-[0.97]',
+        'flex-1 rounded-2xl py-4 text-base font-semibold whitespace-nowrap transition',
+        !disabled && 'active:scale-[0.97]',
         tone === 'primary' && 'bg-primary text-primary-foreground hover:bg-primary/90',
         tone === 'default' && 'bg-foreground/[0.08] text-foreground hover:bg-foreground/[0.14]',
         tone === 'ghost' && 'bg-foreground/[0.03] text-muted-foreground hover:bg-foreground/[0.08]',
+        disabled &&
+          'bg-foreground/[0.03] text-muted-foreground/40 hover:bg-foreground/[0.03] cursor-default',
       )}
     >
       {children}

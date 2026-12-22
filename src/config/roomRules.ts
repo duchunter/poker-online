@@ -13,6 +13,7 @@ import {
   type RebuyWait,
   ROOM_SEATS,
   type RoomSettings,
+  SHOWDOWN_SECONDS,
 } from '@/lib/multiplayer/room'
 import {
   ENDING_HANDS,
@@ -43,6 +44,16 @@ export const TURN_CHOICES: Options<RoomSettings['turnSeconds']> = [
   [15, '15s'],
   [30, '30s'],
   [60, '60s'],
+]
+
+/**
+ * How long the cards stay up after a showdown, before the next deal: the quick
+ * picks. The host can also set any whole number of seconds in the server's range.
+ */
+export const SHOWDOWN_CHOICES: Options<number> = [
+  [3, 'Fast'],
+  [SHOWDOWN_SECONDS, 'Normal'],
+  [10, 'Slow'],
 ]
 
 export const LEAVING_CHOICES: Options<LeavingRule> = [

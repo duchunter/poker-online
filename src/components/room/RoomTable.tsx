@@ -527,10 +527,7 @@ export function RoomTable({
                     Skip
                   </button>
                 </div>
-              ) : hero && pending ? (
-                // Your move has gone; the row keeps its height until the table answers.
-                <div className="h-[56px]" aria-hidden />
-              ) : hero && !myTurn && !settled && view.you ? (
+              ) : hero && !pending && !myTurn && !settled && view.you ? (
                 <PreActions
                   hand={hand}
                   handIndex={view.handIndex}
@@ -545,6 +542,8 @@ export function RoomTable({
                   onAct={act}
                   marked={marked}
                   onDrawn={() => setMarked([])}
+                  // Your move has gone: the buttons rest until the table answers.
+                  locked={pending}
                 />
               ) : (
                 <div className="flex w-full items-center justify-between gap-3 rounded-2xl border border-foreground/10 bg-foreground/[0.03] px-4 py-3">

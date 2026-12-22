@@ -8,6 +8,7 @@
 // created; nothing here is the rule.
 
 import { motion } from 'framer-motion'
+import { useState } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   BLIND_CHOICES,
@@ -21,6 +22,7 @@ import {
   REBUY_CHOICES,
   REBUY_WAIT_CHOICES,
   SEAT_CHOICES,
+  SHOWDOWN_CHOICES,
   SLOW_SEAT_CHOICES,
   TURN_CHOICES,
   type EndingKind,
@@ -28,6 +30,9 @@ import {
 } from '@/config/roomRules'
 import {
   DEFAULT_ROOM_SEATS,
+  MAX_SHOWDOWN_SECONDS,
+  MIN_SHOWDOWN_SECONDS,
+  SHOWDOWN_SECONDS,
   type BlindSpeed,
   type LeavingRule,
   type RebuyCap,
@@ -72,8 +77,9 @@ export function RoomRulesDialog({
 /** Live and slow rooms take different seats; switching pace starts from that pace's defaults. */
 export function settingsForPace(settings: RoomSettings, pace: Pace): RoomSettings {
   if (pace === 'slow') {
-    // A slow game has no buy-ins: deciding on one would take hours.
-    const { rebuys: _r, rebuyWait: _w, lateJoin: _l, ...rest } = settings
+    // A slow game has no buy-ins: deciding on one would take hours. Nor a
+    // showdown pause: nobody is sitting there waiting for the next deal.
+    const { rebuys: _r, rebuyWait: _w, showdownSeconds: _s, lateJoin: _l, ...rest } = settings
     return {
       ...rest,
       seats: Math.min(settings.seats, 4) === settings.seats ? settings.seats : 2,
@@ -255,6 +261,17 @@ export function SettingsList({
               editable={editable}
             />
           </Row>
+          <Row
+            label="Pause after a showdown"
+            detail={`${settings.showdownSeconds ?? SHOWDOWN_SECONDS}s`}
+          >
+            <ShowdownPause
+              value={settings.showdownSeconds ?? SHOWDOWN_SECONDS}
+              onPick={(showdownSeconds) => set({ showdownSeconds })}
+              onSlide={(showdownSeconds) => onChange?.({ showdownSeconds })}
+              editable={editable}
+            />
+          </Row>
           <Row label="If someone leaves">
             <Choice<LeavingRule>
               value={settings.leaving}
@@ -295,10 +312,69 @@ export function SettingsList({
   )
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+/**
+ * How long the cards stay up before the next deal: three quick picks, and
+ * Custom, which opens a slider for any other number of seconds.
+ */
+function ShowdownPause({
+  value,
+  onPick,
+  onSlide,
+  editable,
+}: {
+  value: number
+  onPick: (seconds: number) => void
+  /** As `onPick`, without a tap sound for every second the slider passes. */
+  onSlide: (seconds: number) => void
+  editable: boolean
+}) {
+  const preset = SHOWDOWN_CHOICES.some(([v]) => v === value)
+  // Kept while the slider passes over a preset, so it doesn't close mid-drag.
+  const [opened, setOpened] = useState(false)
+  const custom = opened || !preset
+  return (
+    <>
+      <Choice<number | 'custom'>
+        value={custom ? 'custom' : value}
+        options={[...SHOWDOWN_CHOICES, ['custom', 'Custom']]}
+        onPick={(v) => {
+          setOpened(v === 'custom')
+          onPick(v === 'custom' ? value : v)
+        }}
+        editable={editable}
+      />
+      {custom && editable && (
+        <input
+          type="range"
+          min={MIN_SHOWDOWN_SECONDS}
+          max={MAX_SHOWDOWN_SECONDS}
+          value={value}
+          onChange={(e) => onSlide(Number(e.target.value))}
+          aria-label="Pause after a showdown"
+          aria-valuetext={`${value} seconds`}
+          className="mx-1 mt-1 accent-foreground"
+        />
+      )}
+    </>
+  )
+}
+
+function Row({
+  label,
+  detail,
+  children,
+}: {
+  label: string
+  /** What the choice comes to, where its words don't say: "5s". */
+  detail?: string
+  children: React.ReactNode
+}) {
   return (
     <div className="flex flex-col gap-2 px-4 py-3">
-      <span className="text-sm font-medium">{label}</span>
+      <span className="flex items-baseline justify-between text-sm font-medium">
+        {label}
+        {detail && <span className="tabular-nums text-muted-foreground">{detail}</span>}
+      </span>
       {children}
     </div>
   )

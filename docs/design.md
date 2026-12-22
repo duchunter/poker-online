@@ -194,7 +194,9 @@ blips in keeping with the anti-casino aesthetic, not casino jingles.
   `AvatarEditor` (shared), `ProfileDialog`,
   `ChipsDialog` (award collection), `StatsDialog` (lifetime stats + the Roll graph).
 - Settings: `SettingsDialog` (card-back picker + profile backup/restore).
-- Table: `Table`, `ActionBar` (fold / check·call / bet·raise + sizer with ½·¾·Pot·Max),
+- Table: `Table`, `ActionBar` (fold / check·call / bet·raise + sizer with ½·¾·Pot·Max; always
+  three buttons in fixed thirds, the unusable ones disabled and never removed, so nothing moves
+  under a thumb; a room's `PreActions` keeps the same three columns),
   `HandHistoryDialog` (last-hand timeline).
 - Primitives: `PlayerAvatar`, `PlayingCard`, `CardBack`, `CountUp`, `AwardChip`,
   `RollGraph` (hand-rolled smoothed SVG area chart; its `LineGraph` core also draws the

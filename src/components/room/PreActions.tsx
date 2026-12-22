@@ -5,8 +5,13 @@
 // your turn. Tap one to set it, tap it again to clear it. The server makes it
 // for you when the action reaches you, if it still stands (a call lapses when
 // the bet changes), and drops it at the end of the street.
+//
+// Three columns, the same three as `ActionBar`, so a tap that lands as your
+// turn arrives hits the button it was aimed at. A raise can't be set ahead, so
+// the third is always disabled here.
 
 import { motion } from 'framer-motion'
+import { IdleActions, ROW } from '@/components/table/ActionBar'
 import type { HandState } from '@/lib/poker/engine'
 import type { PreAction, PreKind } from '@/lib/multiplayer/slow'
 import { useMoney } from '@/lib/useMoney'
@@ -29,7 +34,7 @@ export function PreActions({
   const hero = hand.players.find((p) => p.id === heroId)
   const toAct = hand.players[hand.toActIndex]
   if (hero?.status !== 'active' || !toAct || toAct.id === heroId || hand.result) {
-    return <div className="h-[56px]" aria-hidden />
+    return <IdleActions hand={hand} viewerId={heroId} />
   }
   const owed = Math.min(hero.stack, Math.max(0, hand.currentBet - hero.committedThisStreet))
   // Only what still stands for this street counts as set.
@@ -45,11 +50,7 @@ export function PreActions({
   ]
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="flex gap-2"
-    >
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={ROW}>
       {options.map((o) => {
         const on = isOn(o.kind)
         return (
@@ -59,7 +60,8 @@ export function PreActions({
             onClick={() => onSet(on ? null : { kind: o.kind, amount: o.amount })}
             aria-pressed={on}
             className={cn(
-              'flex flex-1 items-center justify-center gap-2 rounded-2xl py-4 text-base font-semibold ring-1 transition',
+              // Smaller on a phone: a third of the row holds the dot and "Call 12,000" on one line.
+              'flex h-14 items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold whitespace-nowrap ring-1 transition sm:gap-2 sm:text-base',
               on
                 ? 'bg-foreground/[0.1] text-foreground ring-foreground/40'
                 : 'bg-transparent text-muted-foreground ring-foreground/15 hover:text-foreground hover:ring-foreground/30',
@@ -78,6 +80,12 @@ export function PreActions({
           </motion.button>
         )
       })}
+      <button
+        disabled
+        className="h-14 cursor-default rounded-2xl text-sm font-semibold text-muted-foreground/40 ring-1 ring-foreground/[0.07] sm:text-base"
+      >
+        {hand.currentBet > 0 ? 'Raise' : 'Bet'}
+      </button>
     </motion.div>
   )
 }

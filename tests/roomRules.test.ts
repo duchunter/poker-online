@@ -5,6 +5,7 @@ import {
   DEPTH_CHOICES,
   LEAVING_CHOICES,
   SEAT_CHOICES,
+  SHOWDOWN_CHOICES,
   TURN_CHOICES,
 } from '@/config/roomRules'
 import { VENUES } from '@/config/venues'
@@ -43,6 +44,8 @@ test('the server accepts every choice the host is shown', (t) => {
   for (const turnSeconds of values(TURN_CHOICES))
     t.true(accepts({ turnSeconds }), `turn ${turnSeconds}`)
   for (const leaving of values(LEAVING_CHOICES)) t.true(accepts({ leaving }), `leaving ${leaving}`)
+  for (const showdownSeconds of values(SHOWDOWN_CHOICES))
+    t.true(accepts({ showdownSeconds }), `showdown ${showdownSeconds}`)
   t.true(accepts({ forRoll: true }))
   t.true(accepts({ forRoll: false }))
 })

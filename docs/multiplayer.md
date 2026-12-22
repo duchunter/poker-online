@@ -180,7 +180,7 @@ Timings live in `room.ts`:
 | Away (disconnected, or timed out twice in a row) | 8 s |
 | Coming back mid-turn | the turn's own deadline, counted from when it began, never a fresh clock |
 | A bot thinks | 0.6–1.9 s, longer facing a bet and on later streets; 0.45 s once no person is in the hand |
-| Pause between hands | 2.8 s (5 s after a showdown) |
+| Pause between hands | 2.8 s; after a showdown 5 s, or what the host picks (see [Showdown pause](#showdown-pause-2026-12-22)) |
 | A quick table waits for its players | 15 s |
 | A finished room is cleared | 30 min |
 | An unstarted room is cleared | 2 h |
@@ -354,6 +354,21 @@ Rooms stored before it count as off.
   `lateJoin` and `freeChairs` for the join screen.
 
 Tested in `tests/multiplayerLateJoin.test.ts`. Needs `pnpm rooms:deploy`: the server runs the
+reducer.
+
+## Showdown pause (2026-12-22)
+
+A private live room's host picks how long the cards stay up before the next deal: **Pause after a
+showdown** in the room's rules (`settings.showdownSeconds`). Fast (3 s), Normal (5 s, the default
+and what rooms stored before it get), Slow (10 s), or **Custom**, a slider from 3 to 30 seconds.
+Set before the deal, like the other rules. Not slow games, not quick match.
+
+- **Showdowns only.** A hand everybody folded out of keeps its 2.8 s (`NEXT_HAND_MS`).
+- **An all-in's board is never cut off** (`handPauseMs`). Its missing cards land one at a time, up
+  to 650 ms each, so a short pause is held to that plus a second: 4.25 s for an all-in before the
+  flop, whatever the host picked. From 5 s up it changes nothing.
+
+Tested in `tests/multiplayerShowdownPause.test.ts`. Needs `pnpm rooms:deploy`: the server runs the
 reducer.
 
 ## Reporting, blocking and muting (2026-10-11)
