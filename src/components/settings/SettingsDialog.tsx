@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { RotateCcw } from 'lucide-react'
 import { MembershipSection } from '@/components/settings/MembershipSection'
@@ -15,6 +15,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { useTextScale } from '@/components/text-scale-provider'
+import { BOARD_ANIMATIONS, type BoardAnimation } from '@/lib/boardAnimation'
 import { isTableRoute, TABLE_MAX_TEXT_SCALE, TEXT_SCALES, textScaleLabel } from '@/lib/textScale'
 import { ToggleRow } from '@/components/settings/ToggleRow'
 import { useProfile } from '@/store/profile'
@@ -22,6 +23,7 @@ import { useSync } from '@/store/sync'
 import { sound } from '@/lib/sound'
 import { haptics } from '@/lib/haptics'
 import { useHydrated } from '@/lib/useHydrated'
+import { useMediaQuery } from '@/lib/useMediaQuery'
 import { cn } from '@/lib/utils'
 
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION
@@ -47,7 +49,7 @@ export function SettingsDialog({
           <TextSizeSection />
           <SoundSection />
           <HapticsSection />
-          <DramaticAnimationSection />
+          <BoardAnimationSection />
           <ShowdownHighlightSection />
           <TableTalkSection />
           <ChatBubblesSection />
@@ -173,19 +175,71 @@ function SoundSection() {
   )
 }
 
-function DramaticAnimationSection() {
-  const enabled = useProfile((s) => s.dramaticAnimation)
-  const setEnabled = useProfile((s) => s.setDramaticAnimation)
+const BOARD_ANIMATION_COPY: Record<BoardAnimation, { label: string; hint: string }> = {
+  normal: { label: 'Normal', hint: 'Community cards turn over in place.' },
+  dramatic: {
+    label: 'Dramatic',
+    hint: 'Community cards drop onto the felt. A jack or better lands with a shockwave.',
+  },
+  wibu: {
+    label: 'Wibu',
+    hint: 'Every jack, queen, king and ace gets a full-screen summon. Tap to skip one.',
+  },
+}
+
+/** How the board's cards land, quietest on the left (lib/boardAnimation). */
+function BoardAnimationSection() {
+  const level = useProfile((s) => s.boardAnimation)
+  const setLevel = useProfile((s) => s.setBoardAnimation)
+  const calm = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const id = useId()
+  const pick = (next: BoardAnimation) => {
+    if (next === level) return
+    sound.play('tap')
+    setLevel(next)
+  }
   return (
-    <ToggleRow
-      label="Dramatic animation"
-      hint="Community cards drop onto the felt. Higher ranks make neighboring cards hop higher."
-      checked={enabled}
-      onChange={() => {
-        sound.play('tap')
-        setEnabled(!enabled)
-      }}
-    />
+    <div>
+      <label htmlFor={id} className="text-sm font-medium">
+        Card animation
+      </label>
+      <p className="text-xs text-muted-foreground">{BOARD_ANIMATION_COPY[level].hint}</p>
+      {calm && level !== 'normal' && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          This device is set to reduce motion, so cards appear without moving.
+        </p>
+      )}
+      <input
+        id={id}
+        type="range"
+        min={0}
+        max={BOARD_ANIMATIONS.length - 1}
+        step={1}
+        value={BOARD_ANIMATIONS.indexOf(level)}
+        onChange={(e) => pick(BOARD_ANIMATIONS[Number(e.target.value)])}
+        aria-valuetext={BOARD_ANIMATION_COPY[level].label}
+        className="mt-2.5 block w-full accent-foreground"
+      />
+      {/* The names under the stops are a bigger target for the same three
+          choices. The slider already says them to a screen reader. */}
+      <div aria-hidden className="flex justify-between">
+        {BOARD_ANIMATIONS.map((option) => (
+          <button
+            key={option}
+            tabIndex={-1}
+            onClick={() => pick(option)}
+            className={cn(
+              'w-20 py-1.5 text-xs transition first:text-left last:text-right',
+              option === level
+                ? 'font-medium text-foreground'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {BOARD_ANIMATION_COPY[option].label}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 

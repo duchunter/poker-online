@@ -23,7 +23,7 @@ import type { RoomView } from '@/lib/multiplayer/view'
 import { appendChat, cleanChat, type ChatLine } from '@/lib/multiplayer/chat'
 import type { Action } from '@/lib/poker/engine'
 import { cuesFor } from '@/lib/multiplayer/cues'
-import { haptics } from '@/lib/haptics'
+import { type Buzz, haptics } from '@/lib/haptics'
 import { legalActions, type HandState } from '@/lib/poker/engine'
 import { type Cue, sound } from '@/lib/sound'
 import { DEFAULT_QUIET, type PreKind, type Quiet } from '@/lib/multiplayer/slow'
@@ -98,6 +98,10 @@ interface RoomStore {
   signal: (to: string, data: unknown) => void
   /** Say something at the table. Returns false when there was nothing to send. */
   sendChat: (text: string) => boolean
+  /** How the hand ended is waiting, unsaid, for the board on screen to land. */
+  boardHeld: boolean
+  /** The board on screen is down, which ends `boardHeld`. */
+  boardLanded: () => void
   setChatOpen: (open: boolean) => void
   clearError: () => void
 }
@@ -139,6 +143,11 @@ export function onSignal(listener: SignalListener): () => void {
   signalListeners.add(listener)
   return () => signalListeners.delete(listener)
 }
+
+/** The cues that give away how a hand ended. */
+const ENDINGS: ReadonlySet<Buzz> = new Set<Buzz>(['win', 'lose', 'bust', 'finish'])
+/** Endings waiting for the board on screen to catch up with the server. */
+let heldCues: (() => void)[] = []
 
 let socket: WebSocket | null = null
 let pingTimer: ReturnType<typeof setInterval> | null = null
@@ -194,6 +203,7 @@ export const useRoom = create<RoomStore>((set, get) => {
       socket.close()
     }
     socket = null
+    heldCues = []
   }
 
   function onView(view: RoomView, now: number) {
@@ -208,15 +218,28 @@ export const useRoom = create<RoomStore>((set, get) => {
     }
     // The table's sounds and buzzes, as the ladder has them (lib/multiplayer/cues).
     const buzzing = useProfile.getState().haptics
-    for (const cue of cuesFor(prev, view)) {
+    const play = (cue: Buzz) => {
       if (cue === 'bust' || cue === 'finish') {
         if (buzzing) haptics.fire(cue)
       } else {
         sound.play(cue as Cue)
       }
     }
+    // Whatever the last hand still had to say, it says before the next one.
+    if (prev?.handIndex !== view.handIndex) get().boardLanded()
+    // A deal can be seconds long and the view already knows who won, so how the
+    // hand ended keeps quiet until the table says its last cards are down.
+    const dealing =
+      useProfile.getState().boardAnimation !== 'normal' &&
+      prev?.handIndex === view.handIndex &&
+      (prev.hand?.community.length ?? 0) < (view.hand?.community.length ?? 0)
+    for (const cue of cuesFor(prev, view)) {
+      if (dealing && ENDINGS.has(cue)) heldCues.push(() => play(cue))
+      else play(cue)
+    }
     set({
       view,
+      boardHeld: heldCues.length > 0,
       clockOffset: now - Date.now(),
       won: get().won || result.won,
       pending: false,
@@ -349,6 +372,7 @@ export const useRoom = create<RoomStore>((set, get) => {
     code: null,
     connection: 'idle',
     view: null,
+    boardHeld: false,
     clockOffset: 0,
     error: null,
     media: {},
@@ -395,6 +419,13 @@ export const useRoom = create<RoomStore>((set, get) => {
         chatOpen: false,
         chatSeen: 0,
       })
+    },
+
+    boardLanded: () => {
+      const cues = heldCues
+      heldCues = []
+      set({ boardHeld: false })
+      for (const play of cues) play()
     },
 
     exit: () => {

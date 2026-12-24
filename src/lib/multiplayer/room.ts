@@ -97,7 +97,7 @@ export const MIN_SHOWDOWN_SECONDS = 3
 export const MAX_SHOWDOWN_SECONDS = 30
 /**
  * An all-in's missing board cards land one at a time on the felt, each taking
- * up to this long (`DroppedBoardCard`), and then need a moment to be read. A
+ * up to this long (`BEATS` in lib/boardAnimation), and then need a moment to be read. A
  * short showdown never deals over them.
  */
 const RUNOUT_CARD_MS = 650

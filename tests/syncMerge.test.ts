@@ -43,7 +43,7 @@ function profile(over: Partial<ProfileData> = {}): ProfileData {
     handCoaching: true,
     showOdds: true,
     haptics: false,
-    dramaticAnimation: true,
+    boardAnimation: 'dramatic',
     chatBubbles: true,
     showdownHighlight: true,
     daily: null,

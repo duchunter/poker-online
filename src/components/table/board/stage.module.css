@@ -1,0 +1,204 @@
+/* Everything in the air during a staged deal. The sizes in custom properties are set by
+   timeline.ts from the board on screen, and the colours by whichever card is
+   being summoned (themes.ts). */
+
+.overlay {
+  --ch: calc(var(--cw) * 1.4);
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.overlay svg,
+.face svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* --- the 3D plane, seen from above; .camera takes the shake --- */
+
+.camera,
+.scene {
+  position: absolute;
+  inset: 0;
+}
+
+.scene {
+  perspective: var(--persp);
+}
+
+.plane {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+/* A copy of a card on the cloth, which may itself be drawn scaled. */
+.copy {
+  width: max-content;
+  transform: scale(var(--copy-scale));
+  transform-origin: 0 0;
+}
+
+/* Darkens the table but floats below the card being revealed. */
+.shade {
+  position: absolute;
+  inset: -60%;
+  background: color-mix(in srgb, var(--color-table-shade) 74%, transparent);
+  opacity: 0;
+}
+
+.card,
+.shadow,
+.glow,
+.rays,
+.hero {
+  position: absolute;
+  left: calc(50% + var(--x, 0px));
+  top: calc(50% + var(--y, 0px));
+}
+
+.card,
+.shadow,
+.glow {
+  width: var(--cw);
+  height: var(--ch);
+  margin: calc(var(--ch) / -2) 0 0 calc(var(--cw) / -2);
+  border-radius: calc(var(--cw) * 0.1);
+}
+
+.shadow {
+  background: color-mix(in srgb, var(--color-table-shade) 60%, transparent);
+  box-shadow: 0 0 calc(var(--cw) * 0.12) calc(var(--cw) * 0.06)
+    color-mix(in srgb, var(--color-table-shade) 60%, transparent);
+  opacity: 0;
+}
+
+/* Light on a card that has just landed. */
+.glow {
+  background: linear-gradient(160deg, var(--hot), var(--accent) 55%, var(--warm));
+  box-shadow: 0 0 calc(var(--cw) * 0.7) calc(var(--cw) * 0.2)
+    color-mix(in srgb, var(--accent) 85%, transparent);
+  opacity: 0;
+}
+
+/* Laid out large and scaled down, so it stays sharp close to the camera. */
+.hero {
+  visibility: hidden;
+  width: calc(var(--cw) * var(--hero-size));
+  height: calc(var(--ch) * var(--hero-size));
+  margin: calc(var(--ch) * var(--hero-size) / -2) 0 0 calc(var(--cw) * var(--hero-size) / -2);
+}
+
+.hero,
+.turner {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.turner,
+.side {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(var(--cw) * var(--hero-size) * 0.1);
+}
+
+.side {
+  backface-visibility: hidden;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--color-table-shade) 60%, transparent);
+}
+
+.back {
+  transform: rotateY(180deg);
+}
+
+/* Light that leaks out from behind the card as it turns over. */
+.rays {
+  --size: calc(var(--cw) * var(--hero-size) * 7);
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+  opacity: 0;
+}
+
+.spin {
+  --ray-1: color-mix(in srgb, var(--accent) 95%, transparent);
+  --ray-2: color-mix(in srgb, var(--bright) 80%, transparent);
+  --ray-3: color-mix(in srgb, var(--warm) 80%, transparent);
+  height: 100%;
+  background: repeating-conic-gradient(
+    var(--ray-1) 0 3deg,
+    transparent 7deg 15deg,
+    var(--ray-2) 18deg 20deg,
+    transparent 25deg 36deg,
+    var(--ray-3) 38deg 43deg,
+    transparent 46deg 60deg
+  );
+  mask-image: radial-gradient(circle, #000 12%, transparent 62%);
+}
+
+/* --- over the plane, back to front --- */
+
+.cutin,
+.flash,
+.fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.cutin {
+  background: radial-gradient(
+    ellipse 60% 75% at 50% 45%,
+    var(--backdrop-1),
+    var(--backdrop-2) 55%,
+    var(--backdrop-3)
+  );
+  opacity: 0;
+}
+
+.figure {
+  --size: min(96vh, 118vw);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+  visibility: hidden;
+  mask-image: linear-gradient(#000 78%, transparent 97%);
+}
+
+.figure svg {
+  overflow: visible;
+}
+
+.banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 9vh;
+  padding: 1.6vh 0;
+  background: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in srgb, var(--backdrop-3) 88%, transparent) 28% 72%,
+    transparent
+  );
+  color: var(--foreground);
+  font-size: clamp(1.6rem, 6vh, 4rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  text-align: center;
+  visibility: hidden;
+}
+
+.flash {
+  background: radial-gradient(circle at 50% 50%, #fff, var(--hot) 45%, var(--warm));
+  opacity: 0;
+}

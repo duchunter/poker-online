@@ -12,11 +12,13 @@ import { CountUp } from '@/components/CountUp'
 import type { CardBackDesign } from '@/config/cardBacks'
 import { potSize, type HandState } from '@/lib/poker/engine'
 import type { FeltGeometry, SeatPoint } from '@/lib/tableSeats'
-import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useMoney } from '@/lib/useMoney'
 import { cn } from '@/lib/utils'
 import { useShowdownClass } from './showdownMarks'
 import { BoardCard, BoardSlot, ChipStack } from './surface'
+import type { BoardDeal } from './useBoardDeal'
+
+const noBudget = () => null
 
 export function FeltStage({
   hand,
@@ -26,7 +28,9 @@ export function FeltStage({
   betPoint,
   back,
   compact,
-  dramaticAnimation,
+  deal,
+  busy,
+  budgetMs = noBudget,
   potWinners,
 }: {
   hand: HandState
@@ -37,21 +41,32 @@ export function FeltStage({
   betPoint: (id: string) => SeatPoint
   back: CardBackDesign
   compact: boolean
-  dramaticAnimation: boolean
+  /** How this hand's board lands (`useBoardDeal`). */
+  deal: BoardDeal
+  /** Board cards are still in the air: the pot stays where it is until they are down. */
+  busy: boolean
+  /** How long a deal may take. A room's clock runs whatever is on screen; no limit otherwise. */
+  budgetMs?: () => number | null
   /** Who the pot slides to, once the hand is settled. */
   potWinners: string[]
 }) {
   const money = useMoney()
-  const calm = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const { calm, Board } = deal
+  const staged = deal.level === 'normal' ? null : deal.level
   const pot = potSize(hand)
   // Chips are counted in small blinds, so a stack reads the same at any stake.
   const unit = hand.smallBlind
   const inFront = hand.players.reduce((sum, p) => sum + p.committedThisStreet, 0)
   // What has already gone into the middle. The rest is still in front of seats.
   const collected = pot - inFront
-  const settled = hand.result !== null
+  const settled = hand.result !== null && !busy
   const spring = calm ? { duration: 0 } : ({ type: 'spring', stiffness: 260, damping: 28 } as const)
   const showdownClass = useShowdownClass()
+  const board = {
+    className:
+      'absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-[1.25vw] sm:gap-2 lg:gap-2.5',
+    style: { ...g.board, scale: g.boardScale },
+  }
 
   return (
     <>
@@ -59,20 +74,31 @@ export function FeltStage({
           table nothing is ever coming, and drawing places for it promised a
           flop that never arrives. Every other game gets five outlined places on
           the cloth, which fill as the cards are dealt. */}
-      {hand.variant !== 'draw' && (
-        <div
-          className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-[1.25vw] sm:gap-2 lg:gap-2.5"
-          style={{ ...g.board, scale: g.boardScale }}
-        >
+      {hand.variant !== 'draw' && staged && Board && (
+        <Board
+          key={handIndex}
+          level={staged}
+          cards={hand.community}
+          start={deal.start}
+          calm={calm}
+          over={hand.result !== null}
+          budgetMs={budgetMs}
+          onLanded={deal.onLanded}
+          faceClass={showdownClass}
+          {...board}
+        />
+      )}
+      {hand.variant !== 'draw' && !staged && (
+        <div {...board}>
           {Array.from({ length: 5 }).map((_, i) => {
-            const card = hand.community[i]
+            // Without a level the board that was asked for is still on its way.
+            const card = deal.level && hand.community[i]
             return card ? (
               <BoardCard
                 key={`${handIndex}-${card.rank}${card.suit}`}
                 index={i}
                 card={card}
                 back={back}
-                dramatic={dramaticAnimation}
                 calm={calm}
                 faceClassName={showdownClass(card)}
               />

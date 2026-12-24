@@ -7,7 +7,7 @@
 | Framework | **Next.js (App Router)** + React 19 + TypeScript | Desktop-first; mostly client components |
 | Styling | **Tailwind CSS v4** | Theme via CSS variables (`globals.css`) |
 | Components | **shadcn/ui** on **Base UI** (`@base-ui/react`) | `src/components/ui/` |
-| Animation | **Framer Motion** | Card deals, count-ups, transitions, overlays |
+| Animation | **Framer Motion** | Card deals, count-ups, transitions, overlays. **GSAP** for the staged board only, lazy-loaded |
 | State | **Zustand** | `profile` (persisted) + `game` (transient) |
 | Icons | **lucide-react** | |
 | Avatars | **DiceBear** `notionists` (`@dicebear/core` + `/collection`) | Rendered locally to SVG, offline |

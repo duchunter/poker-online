@@ -1,7 +1,7 @@
 import test from 'ava'
 import { cardFromString } from '@/lib/poker/cards'
 import { applyAction, startHand, type HandState, type SeatConfig } from '@/lib/poker/engine'
-import { markFor, showdownCards } from '@/lib/poker/showdown'
+import { asLanded, markFor, showdownCards } from '@/lib/poker/showdown'
 import { makeDeck } from './helpers'
 
 const seats = (): SeatConfig[] => [
@@ -24,6 +24,25 @@ function checkedDown(order: string[]): HandState {
 }
 
 const keys = (set: ReadonlySet<string> | undefined) => [...(set ?? [])].sort()
+
+test('a hand seen before its river is down has no winner and nobody paid', (t) => {
+  const s = checkedDown(['Ah', 'Kh', 'Ad', 'Kd', '2c', '7s', 'Ts', 'Jc', '3d'])
+  t.deepEqual(
+    s.players.map((p) => p.stack),
+    [210, 190],
+  )
+  const seen = asLanded(s, 3)
+  t.is(seen.community.length, 3)
+  t.is(seen.result, null)
+  t.is(showdownCards(seen), null)
+  t.deepEqual(
+    seen.players.map((p) => p.stack),
+    [190, 190],
+  )
+  // The hand itself is untouched.
+  t.is(s.community.length, 5)
+  t.is(s.players[0].stack, 210)
+})
 
 test('marks the winner’s five and leaves the rest of the showdown out', (t) => {
   // P0 AhAd vs P1 KhKd on 2c 7s Ts Jc 3d: aces with J T 7 kickers.

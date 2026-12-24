@@ -61,6 +61,10 @@ that lets us grow (paid cosmetics, multiplayer) without becoming the thing we re
    leather, no neon, no gold.
 3. **Calm information.** Helpful stats (win %, hand strength) are ambient, never nagging.
 4. **Premium restraint.** Subtle motion and sound; generous space; nothing gratuitous.
+   Two deliberate exceptions (2026-12-25), both on the board's cards and nowhere else. The
+   default deal slams a jack or better down with a shockwave, and the **Wibu** level of
+   Settings → Card animation adds a full-screen summon, off until a player picks it. Neither
+   touches a player's own cards, and Normal turns both off.
 5. **Play first, then a free account worth having.** No login, no barrier, nothing to verify
    before you play: press Play and you are dealt in, under a placeholder name and a random
    face you can change from the lobby (2026-10-07; it used to be "type a name"). The free account is the second half of

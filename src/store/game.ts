@@ -14,6 +14,7 @@ import { draftCast, profileFor, characterById } from '@/config/cast'
 import { styleFor, randomBankroll } from '@/config/opponents'
 import type { AiProfile } from '@/lib/poker/ai/policy'
 import { blindsAt } from '@/config/blinds'
+import { dealMs, planDeal } from '@/lib/boardAnimation'
 import { cashOutValue, freerollOpen, prizeFor, reviewableVenue, type Venue } from '@/config/venues'
 import { detectAwards, type AwardDef } from '@/lib/awards'
 import { challengerFor, isChallengeTable } from '@/lib/challenge'
@@ -272,12 +273,19 @@ interface GameState {
    * It gates one thing: watching the tournament out after you bust.
    */
   member: boolean
+  /**
+   * New board cards are still in the air (`boardAnimation` above its first level),
+   * and nothing moves until they are down: no AI, no turn, no result.
+   */
+  boardHeld: boolean
 
   sitDown: (venue: Venue, human: { name: string; avatar: AvatarSpec; member: boolean }) => void
   /** Rebuild an interrupted table from its snapshot (no buy-in taken). */
   resumeTable: (venue: Venue, snapshot: TableSnapshot, member: boolean) => void
   act: (action: Action) => void
   nextHand: () => void
+  /** The table's word that every board card is down, which ends `boardHeld`. */
+  boardLanded: () => void
   /** Cash tables only: buy a fresh stack after busting and deal on. */
   rebuy: () => void
   /**
@@ -307,8 +315,16 @@ let turnTimer: ReturnType<typeof setTimeout> | null = null
 let watchTimer: ReturnType<typeof setTimeout> | null = null
 /** Latched once the spectated table is down to one, so no stray timer deals on. */
 let watchOver = false
+/** Lets a held board go if the screen never says it has landed. */
+let boardTimer: ReturnType<typeof setTimeout> | null = null
+/** How many of this hand's board cards the table has already waited for. */
+let boardWaited = 0
+/** On top of the deal itself: the staged board may still be downloading. */
+const BOARD_GRACE_MS = 3000
 
 function clearTimers() {
+  if (boardTimer) clearTimeout(boardTimer)
+  boardTimer = null
   if (turnTimer) clearTimeout(turnTimer)
   turnTimer = null
   if (watchTimer) clearTimeout(watchTimer)
@@ -714,6 +730,7 @@ export const useGame = create<GameState>((set, get) => {
       pot: potSize(hand),
     }
     vpipThisHand = new Set()
+    boardWaited = 0
     for (const c of configs) statsFor(c.id).handsDealt++
     set({
       hand,
@@ -733,10 +750,35 @@ export const useGame = create<GameState>((set, get) => {
     progress()
   }
 
+  /**
+   * Hold the hand while a long deal plays. True if there is one to wait for.
+   *
+   * The screen ends the hold (`boardLanded`), because only it knows about a tap
+   * to skip or reduced motion. The timer is for when there is no screen to ask.
+   */
+  function waitForBoard(hand: HandState): boolean {
+    const arriving = hand.community.slice(boardWaited)
+    boardWaited = hand.community.length
+    const level = useProfile.getState().boardAnimation
+    if (arriving.length === 0 || level === 'normal') return false
+    set({ boardHeld: true, aiThinkingId: null, heroEquity: null })
+    boardTimer = setTimeout(boardLanded, dealMs(planDeal(arriving, level)) + BOARD_GRACE_MS)
+    return true
+  }
+
+  function boardLanded() {
+    if (!get().boardHeld) return
+    if (boardTimer) clearTimeout(boardTimer)
+    boardTimer = null
+    set({ boardHeld: false })
+    progress()
+  }
+
   /** Advance the turn loop: schedule AI, or hand control to the human. */
   function progress() {
     const { hand } = get()
     if (!hand) return
+    if (waitForBoard(hand)) return
 
     if (isHandComplete(hand)) {
       finishHand()
@@ -1252,6 +1294,7 @@ export const useGame = create<GameState>((set, get) => {
     talk: null,
     cashInvested: 0,
     member: false,
+    boardHeld: false,
 
     sitDown: (venue, human) => {
       clearTimers()
@@ -1346,6 +1389,7 @@ export const useGame = create<GameState>((set, get) => {
         recap: null,
         talk: null,
         cashInvested: venue.buyIn,
+        boardHeld: false,
       })
       // Open the session the review will read, or throw away the last one: a
       // table that is not reviewed must not leave the previous table's session
@@ -1400,6 +1444,7 @@ export const useGame = create<GameState>((set, get) => {
         recap: null,
         talk: null,
         cashInvested: snapshot.cashInvested ?? venue.buyIn,
+        boardHeld: false,
       })
       // A refresh mid-run keeps the session it was collecting — the hands
       // already in it are this table's. Anything else (a stale session from
@@ -1419,6 +1464,8 @@ export const useGame = create<GameState>((set, get) => {
       // `snapshot.handIndex` is the index the hand was dealt at, which is what
       // seeds both the deck and the AI stream.
       armDailyHand(snapshot.handIndex, live.aiDraws)
+      // The board it was left with is already on the table.
+      boardWaited = live.hand.community.length
       set({
         hand: live.hand,
         buttonSeatId: snapshot.buttonSeatId,
@@ -1432,8 +1479,8 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     act: (action) => {
-      const { hand } = get()
-      if (!hand || isHandComplete(hand)) return
+      const { hand, boardHeld } = get()
+      if (!hand || boardHeld || isHandComplete(hand)) return
       const toAct = hand.players[hand.toActIndex]
       if (!toAct || toAct.id !== HUMAN_ID) return
       playActionSound(action, hand)
@@ -1445,6 +1492,8 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     nextHand: dealNextHand,
+
+    boardLanded,
 
     watchItOut: () => {
       const { venue, status, member, seats } = get()
@@ -1548,6 +1597,7 @@ export const useGame = create<GameState>((set, get) => {
         recap: null,
         talk: null,
         cashInvested: 0,
+        boardHeld: false,
       })
     },
   }

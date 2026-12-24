@@ -342,9 +342,13 @@ test('a player who switched the win odds off keeps them off', (t) => {
   t.false(migrateProfile(current, PERSIST_VERSION).showOdds)
 })
 
-test('v26 profiles get dramatic deals and a saved opt-out survives migration', (t) => {
-  t.true(migrateProfile(v11(), 26).dramaticAnimation)
-  t.false(migrateProfile({ ...v11(), dramaticAnimation: false }, PERSIST_VERSION).dramaticAnimation)
+test('the dramatic switch becomes a level, and both of its answers survive', (t) => {
+  t.is(migrateProfile(v11(), 26).boardAnimation, 'dramatic')
+  t.is(migrateProfile({ ...v11(), dramaticAnimation: true }, 29).boardAnimation, 'dramatic')
+  const off = migrateProfile({ ...v11(), dramaticAnimation: false }, 29)
+  t.is(off.boardAnimation, 'normal')
+  t.false('dramaticAnimation' in off, 'the old field is left behind for sync to carry')
+  t.is(migrateProfile({ ...v11(), boardAnimation: 'wibu' }, PERSIST_VERSION).boardAnimation, 'wibu')
 })
 
 test('v27 profiles get chat bubbles and a saved opt-out survives migration', (t) => {
