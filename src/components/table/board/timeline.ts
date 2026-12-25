@@ -12,8 +12,7 @@
 
 import gsap from 'gsap'
 import { BEATS, type Entrance, LANDED_AFTER, SUMMON_SPEED } from '@/lib/boardAnimation'
-import type { Card } from '@/lib/poker/cards'
-import { cardBack, cardFace, cardName } from './faces'
+import { type Card, cardName } from '@/lib/poker/cards'
 import { figureMarkup, figureRank } from './figures'
 import {
   drawBack,
@@ -49,9 +48,8 @@ export interface Deal {
   cards: Dealt[]
   /** The cards already down, left to right. */
   down: HTMLElement[]
-  /** Wibu's own faces. Otherwise a card in the air is a copy of the one on the cloth. */
-  illustrated: boolean
-  fourColour: boolean
+  /** Holds the player's card back, for the far side of a summoned card. */
+  back: HTMLElement
   onLanded: () => void
 }
 
@@ -118,6 +116,14 @@ const make = (parent: Element, className: string, tag: 'div' | 'canvas' = 'div')
   parent.append(element)
   return element
 }
+
+/** "King of Hearts": the name said out loud, as a title. */
+const bannerName = (card: Card) =>
+  cardName(card).replace(/\b(?!of\b)[a-z]/g, (letter) => letter.toUpperCase())
+
+/** A card in the air is a copy of the one on the cloth, so it lands as it flew. */
+const copyCard = (parent: Element, source: Element) =>
+  make(parent, css.copy).append(...Array.from(source.children, (c) => c.cloneNode(true)))
 
 const addBeats = <K extends string>(beats: Record<K, number>, start: number) =>
   Object.fromEntries(
@@ -291,7 +297,6 @@ export class SummonStage {
     let start = 0
     let hit = 0
     deal.cards.forEach(({ card, node, entrance }, i) => {
-      const face = cardFace(card, deal.fourColour)
       const shadow = make(this.plane, css.shadow)
       const slot = { x: 0, y: 0 }
       const suit = SUIT_NAMES[card.suit]
@@ -301,8 +306,7 @@ export class SummonStage {
       if (rank === null) {
         const beats = addBeats(BEATS[entrance === 'summon' ? 'drop' : entrance], start)
         const flyer = make(this.plane, css.card)
-        if (deal.illustrated) flyer.innerHTML = face
-        else make(flyer, css.copy).append(...Array.from(node.children, (c) => c.cloneNode(true)))
+        copyCard(flyer, node)
         const heavy = entrance === 'slam'
         drops.push({ node, slot, shadow, flyer, heavy, start, ...beats })
         if (heavy) {
@@ -316,12 +320,12 @@ export class SummonStage {
       const glow = make(this.plane, css.glow)
       const hero = make(this.plane, css.hero)
       const turner = make(hero, css.turner)
-      make(turner, css.side).innerHTML = face
-      make(turner, `${css.side} ${css.back}`).innerHTML = cardBack
+      copyCard(make(turner, css.side), node)
+      copyCard(make(turner, `${css.side} ${css.back}`), deal.back)
       const figure = make(this.figures, css.figure)
       figure.innerHTML = figureMarkup(rank, suit)
       const banner = make(this.banners, css.banner)
-      banner.textContent = cardName(card)
+      banner.textContent = bannerName(card)
       const beats = addBeats(BEATS.summon, start)
       const summon = {
         ...{ node, slot, shadow, start, place, rank, suit, fx, glow },

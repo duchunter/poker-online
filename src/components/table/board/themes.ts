@@ -37,7 +37,6 @@ export interface Art {
   metal: Shades
   gem: Shades
   paper: string
-  paperLine: string
   skin: readonly [light: string, shade: string]
   hair: Record<'K' | 'Q' | 'J', Shades>
 }
@@ -73,7 +72,6 @@ export const themes: Record<SuitName, { fx: Fx; art: Art }> = {
       metal: ['#fff0b8', '#e9b445', '#9a5f14'],
       gem: ['#ff9aa6', '#f0203f', '#8e0b22'],
       paper: '#f6dfae',
-      paperLine: '#e3b765',
       skin: ['#f3c8a2', '#cc8f66'],
       hair: {
         K: ['#ffffff', '#efe5d4', '#a8957c'],
@@ -101,7 +99,6 @@ export const themes: Record<SuitName, { fx: Fx; art: Art }> = {
       metal: ['#ffffff', '#b9c2da', '#5f6a8c'],
       gem: ['#d8c9ff', '#7a4df0', '#2c1478'],
       paper: '#dedaf3',
-      paperLine: '#b7afe0',
       skin: ['#c08e6a', '#8f6044'],
       hair: {
         K: ['#5b5674', '#322d4a', '#15112a'],
@@ -129,7 +126,6 @@ export const themes: Record<SuitName, { fx: Fx; art: Art }> = {
       metal: ['#fff8d8', '#e8c86e', '#94702a'],
       gem: ['#e6fbff', '#45c9f5', '#0b5f96'],
       paper: '#d3edf8',
-      paperLine: '#9fd3ea',
       skin: ['#f7d6b8', '#d4a27c'],
       hair: {
         K: ['#ffedb0', '#eec566', '#a8782a'],
@@ -157,7 +153,6 @@ export const themes: Record<SuitName, { fx: Fx; art: Art }> = {
       metal: ['#ffe9a8', '#d9a03c', '#855013'],
       gem: ['#d2ffd9', '#35c26a', '#0c5a2c'],
       paper: '#e0efcf',
-      paperLine: '#b5d498',
       skin: ['#a06a48', '#70432c'],
       hair: {
         K: ['#e09a60', '#ad5c2e', '#6a2f14'],

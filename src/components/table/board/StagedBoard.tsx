@@ -1,30 +1,30 @@
 'use client'
 
 // The board at the levels that stage a deal: five places, and the stage that
-// deals onto them (./timeline). Wibu has illustrated faces of its own; dramatic
-// has the same plain cards as everywhere else.
+// deals onto them (./timeline). The cards are the player's own deck at every
+// level, in the air as on the cloth.
 //
 // React draws the cards where they end up, hidden until they land, and the
 // timeline shows each one at the moment its stand-in hits the cloth. Keyed by
 // the hand, so a new deal takes everything still in the air down with it.
 
-import { memo, useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react'
-import { PlayingCard, SIZES } from '@/components/PlayingCard'
+import { useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { CardBack } from '@/components/CardBack'
+import { PlayingCard } from '@/components/PlayingCard'
+import type { CardBackDesign } from '@/config/cardBacks'
 import { planDeal, type StagedLevel } from '@/lib/boardAnimation'
 import type { Card } from '@/lib/poker/cards'
-import { cn } from '@/lib/utils'
-import { useProfile } from '@/store/profile'
 import { BoardSlot } from '../surface'
-import { cardFace, cardName, defsFor } from './faces'
 import { SummonStage } from './timeline'
-import css from './stage.module.css'
 
 export interface StagedBoardProps {
   level: StagedLevel
   cards: readonly Card[]
+  /** What a summoned card shows the camera before it turns over. */
+  back: CardBackDesign
   /** How many cards were already down when the table opened: those just lie there. */
   start: number
-  /** Reduced motion: the faces, and nothing moving. */
+  /** Reduced motion: the cards, and nothing moving. */
   calm: boolean
   /** The hand is over. Anything still in the air for it lands at once. */
   over: boolean
@@ -40,6 +40,7 @@ export interface StagedBoardProps {
 export function StagedBoard({
   level,
   cards,
+  back,
   start,
   calm,
   over,
@@ -49,14 +50,12 @@ export function StagedBoard({
   className,
   style,
 }: StagedBoardProps) {
-  const fourColour = useProfile((s) => s.deckFace === 'face-fourcolor')
   const cloth = useRef<HTMLDivElement>(null)
+  const backNode = useRef<HTMLDivElement>(null)
   const nodes = useRef<(HTMLDivElement | null)[]>([])
   const stage = useRef<SummonStage | null>(null)
   const dealt = useRef(start)
   const count = cards.length
-  const illustrated = level === 'wibu'
-  const defs = useMemo(() => (illustrated ? defsFor(cards) : null), [illustrated, cards])
 
   useLayoutEffect(() => {
     const ground = cloth.current
@@ -83,8 +82,7 @@ export function StagedBoard({
         entrance: entrances[i],
       })),
       down: nodes.current.slice(0, from).filter((node) => node !== null),
-      illustrated,
-      fourColour,
+      back: backNode.current!,
       onLanded: () => onLanded(count),
     })
   })
@@ -101,15 +99,12 @@ export function StagedBoard({
   return (
     <>
       <div ref={cloth} aria-hidden className="pointer-events-none absolute z-[5]" />
-      {defs && (
-        <svg
-          aria-hidden
-          className="pointer-events-none absolute size-0"
-          // Our own drawings (./figures), never anything a player typed.
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: static artwork, built from constants
-          dangerouslySetInnerHTML={{ __html: defs }}
-        />
-      )}
+      {/* Never seen itself: the stage copies it onto the cards it summons. Clipped
+          rather than hidden, because every back of this design may draw its
+          pattern from this one's, and a hidden pattern paints nothing. */}
+      <div ref={backNode} aria-hidden className="absolute size-0 overflow-hidden">
+        <CardBack design={back} size="felt" />
+      </div>
       <div className={className} style={style}>
         {Array.from({ length: 5 }, (_, i) => {
           const card = cards[i]
@@ -127,11 +122,7 @@ export function StagedBoard({
                   className="absolute inset-0"
                   style={{ visibility: waiting ? 'hidden' : undefined }}
                 >
-                  {illustrated ? (
-                    <WibuFace card={card} fourColour={fourColour} className={faceClass(card)} />
-                  ) : (
-                    <PlayingCard card={card} size="felt" className={faceClass(card)} />
-                  )}
+                  <PlayingCard card={card} size="felt" className={faceClass(card)} />
                 </div>
               )}
             </div>
@@ -141,25 +132,3 @@ export function StagedBoard({
     </>
   )
 }
-
-const WibuFace = memo(function WibuFace({
-  card,
-  fourColour,
-  className,
-}: {
-  card: Card
-  fourColour: boolean
-  className?: string
-}) {
-  const face = useMemo(() => cardFace(card, fourColour), [card, fourColour])
-  const { w, h, r } = SIZES.felt
-  return (
-    <div
-      role="img"
-      aria-label={cardName(card)}
-      className={cn(css.face, w, h, r, 'shadow-lg shadow-table-shade/60', className)}
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: static artwork, built from constants
-      dangerouslySetInnerHTML={{ __html: face }}
-    />
-  )
-})

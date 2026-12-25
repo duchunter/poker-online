@@ -1,6 +1,6 @@
 // The 12 court figures and 4 ace crests, drawn in a 1000 x 1000 box.
-// Each figure is a list of named layers, so the cut-in can move them separately
-// while the card face reuses the same drawing.
+// Each figure is a list of named layers, back to front, so the cut-in can move
+// them separately.
 //
 // Trusted markup: every string here is written in this file, and the only
 // things put into it are the colours in ./themes. Nothing a player types gets in.
@@ -11,7 +11,7 @@ const mirror = (markup: string) => `<g transform="matrix(-1 0 0 1 1000 0)">${mar
 const both = (markup: string) => markup + mirror(markup)
 const STEEL = ['#f7f3ff', '#a9a5c4', '#6b6788']
 
-export const figureId = (rank: FigureRank, suit: SuitName) => `wibu-${rank}-${suit}`
+const figureId = (rank: FigureRank, suit: SuitName) => `wibu-${rank}-${suit}`
 
 interface Kit {
   rank: FigureRank
@@ -493,7 +493,7 @@ const ace = (kit: Kit): Layer[] => {
   ]
 }
 
-/* ---------- Public: sprite definitions and the figure for the cut-in ---------- */
+/* ---------- Public: the figure for the cut-in ---------- */
 
 const builders: Record<FigureRank, (kit: Kit) => Layer[]> = { K: king, Q: queen, J: jack, A: ace }
 
@@ -501,26 +501,11 @@ const builders: Record<FigureRank, (kit: Kit) => Layer[]> = { K: king, Q: queen,
 export const figureRank = ({ rank }: Card): FigureRank | null =>
   rank in builders ? (rank as FigureRank) : null
 
-const LAYERS: Record<FigureRank, readonly string[]> = {
-  K: ['cape', 'weapon', 'body', 'head', 'orb'],
-  Q: ['cape', 'hair', 'weapon', 'body', 'head', 'orb'],
-  J: ['cape', 'weapon', 'body', 'head', 'orb'],
-  A: ['halo', 'weapon', 'wing-left', 'wing-right', 'emblem', 'crown'],
-}
-
-/** Definitions for one figure. On the page before the figure or its card is shown. */
-export const figureDefs = (rank: FigureRank, suit: SuitName) => {
-  const kit = makeKit(rank, suit)
-  const id = figureId(rank, suit)
-  const layers = builders[rank](kit)
-  // The halo is the cut-in's alone: on a card it would be a ring of dots.
-  const onCard = LAYERS[rank].filter((name) => name !== 'halo')
-  return `${kit.defs}${layers.map(([name, markup]) => `<g id="${id}-layer-${name}">${markup}</g>`).join('')}
-    <g id="${id}">${onCard.map((name) => `<use href="#${id}-layer-${name}"/>`).join('')}</g>`
-}
-
 /** The figure full size, each layer its own element so the cut-in can move it. */
-export const figureMarkup = (rank: FigureRank, suit: SuitName) =>
-  `<svg viewBox="0 0 1000 1000" aria-hidden="true">${LAYERS[rank]
-    .map((name) => `<use data-layer="${name}" href="#${figureId(rank, suit)}-layer-${name}"/>`)
+export const figureMarkup = (rank: FigureRank, suit: SuitName) => {
+  const kit = makeKit(rank, suit)
+  const layers = builders[rank](kit)
+  return `<svg viewBox="0 0 1000 1000" aria-hidden="true"><defs>${kit.defs}</defs>${layers
+    .map(([name, markup]) => `<g data-layer="${name}">${markup}</g>`)
     .join('')}</svg>`
+}

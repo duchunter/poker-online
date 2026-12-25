@@ -176,12 +176,12 @@ blips in keeping with the anti-casino aesthetic, not casino jingles.
     - **Dramatic** (the default): each card spins in from the top right, hangs over its
       place and drops. A jack, queen, king or ace hangs higher and slams: a shockwave in
       its suit's colours, debris, a shake of the table, and the cards already down tip up
-      as the ring reaches them. The faces are the player's own deck.
+      as the ring reaches them.
     - **Wibu**: the same drops and slams, with a full-screen summon before each slam (the
-      card turns over at the camera and its figure bursts out). The one place the felt has
-      illustrated faces: community cards only, with an index redrawn large enough to read on
-      a phone and the suits of the four-colour deck honoured. A tap, Enter, Space or Escape
-      skips to the slam.
+      card turns over at the camera and its figure bursts out). The figure is the cut-in's
+      alone and never on a card. A tap, Enter, Space or Escape skips to the slam.
+    - The cards are the player's own deck and back at every level, in the air as on the
+      cloth: a level changes how a card lands, never how it reads.
     - Dramatic and Wibu share one stage (`src/components/table/board/`), built on GSAP and
       fetched once a table opens, so Normal never downloads it. Cards already down when a
       table opens just lie there. Its colours are artwork and live in `board/themes.ts`,

@@ -79,6 +79,7 @@ export function FeltStage({
           key={handIndex}
           level={staged}
           cards={hand.community}
+          back={back}
           start={deal.start}
           calm={calm}
           over={hand.result !== null}

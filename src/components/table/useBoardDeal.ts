@@ -34,8 +34,8 @@ export function useBoardDeal(
 ): { deal: BoardDeal; busy: boolean; seen: HandState | null } {
   const setting = useProfile((s) => s.boardAnimation)
   const calm = useMediaQuery('(prefers-reduced-motion: reduce)')
-  // Reduced motion has nothing to stage. Wibu still needs its faces.
-  const staged = setting === 'wibu' || (setting === 'dramatic' && !calm)
+  // Reduced motion has nothing to stage.
+  const staged = setting !== 'normal' && !calm
   const board = useStagedBoard(staged)
   const count = hand?.community.length ?? 0
 
