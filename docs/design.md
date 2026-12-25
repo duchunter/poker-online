@@ -168,15 +168,31 @@ blips in keeping with the anti-casino aesthetic, not casino jingles.
     nearly square and the arc has no room to give. Five opponents or fewer never see
     either. Checked by eye from 360 to 412 wide; at 320 by 568 even a six-seat
     table's plates touch.
-  - **Board**: five outlined places on the cloth, not five card backs. Community cards
-    fly in face down from the right edge, flip face up in flight and hover before
-    dropping. Each neighbor lifts the edge nearest the impact first, goes airborne,
-    then touches down on that same edge before settling flat. Higher ranks hover
-    longer and send their neighbors higher. On impact, a periwinkle ring expands
-    on the felt where a jack, queen, king or ace lands and fades over 900 ms. The next
-    card enters as soon as the previous card lands, while neighboring cards hop and the ring fades.
-    Settings → Dramatic animation switches back to the staggered
-    flip. Reduced motion uses a short face-up fade.
+  - **Board**: five outlined places on the cloth, not five card backs. How cards reach them
+    is Settings → Card animation, a slider of three levels (`boardAnimation` on the
+    profile). A hand keeps the level its first board card landed at.
+    - **Normal**: the staggered flip (`BoardCard`). Also what a staged level falls back to
+      when its code cannot be fetched. Reduced motion is a short face-up fade.
+    - **Dramatic** (the default): each card spins in from the top right, hangs over its
+      place and drops. A jack, queen, king or ace hangs higher and slams: a shockwave in
+      its suit's colours, debris, a shake of the table, and the cards already down tip up
+      as the ring reaches them.
+    - **Wibu**: the same drops and slams, with a full-screen summon before each slam (the
+      card turns over at the camera and its figure bursts out). The figure is the cut-in's
+      alone and never on a card. A tap, Enter, Space or Escape skips to the slam.
+    - The cards are the player's own deck and back at every level, in the air as on the
+      cloth: a level changes how a card lands, never how it reads.
+    - Dramatic and Wibu share one stage (`src/components/table/board/`), built on GSAP and
+      fetched once a table opens, so Normal never downloads it. Cards already down when a
+      table opens just lie there. Three things keep a deal smooth: the stage is mounted
+      from the start of the hand, not at the flop; its clock starts only once the cards are
+      drawn; and the table and the camera are layers of their own (`will-change`) while they
+      shake, so the felt is not painted again at every step. (Playing the effects once,
+      unseen, to warm them up was tried: it cost the first deal a frame, with no gain to show for it.)
+      Its colours are artwork and live in `board/themes.ts`,
+      outside the theme tokens. Lengths, and which cards get an entrance, are in
+      `src/lib/boardAnimation.ts`; how long a table waits is in
+      [game-flow.md](./game-flow.md) and [multiplayer.md](./multiplayer.md).
   - **Chips**: `ChipStack` draws a bet as a small stack (counted in small blinds, four
     muted clay colours, `--color-chip-*`) in front of each seat; at the end of a street
     the stacks slide into the pot, and at the end of a hand the pot slides to the
@@ -208,5 +224,6 @@ blips in keeping with the anti-casino aesthetic, not casino jingles.
 1. Use theme tokens (see the golden rule).
 2. `tabular-nums` for any animating number.
 3. Fire an appropriate `sound.play(...)` cue on meaningful actions.
-4. Prefer Framer Motion for enter/exit and value transitions; keep it subtle.
+4. Prefer Framer Motion for enter/exit and value transitions; keep it subtle. GSAP is for
+   the staged board only and must stay out of every other bundle.
 5. Respect the brand: flat, one accent, no `$`, no casino textures.

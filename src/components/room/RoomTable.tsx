@@ -20,12 +20,14 @@ import { FeltSeat, seatFaceSize } from '@/components/table/seat'
 import { ShowdownMarksContext, useShowdownMarks } from '@/components/table/showdownMarks'
 import { FeltStage } from '@/components/table/stage'
 import { TableFelt, TableRoom } from '@/components/table/surface'
+import { useBoardDeal } from '@/components/table/useBoardDeal'
 import { useSeatActions } from '@/components/table/useSeatActions'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cardBackById } from '@/config/cardBacks'
 import { avatarRingById, dealerButtonById } from '@/config/cosmetics'
 import { tableFinishById } from '@/config/shop'
 import { venueById } from '@/config/venues'
+import { roomDealBudgetMs } from '@/lib/boardAnimation'
 import { heroEquity } from '@/lib/poker/heroEquity'
 import type { RoomView } from '@/lib/multiplayer/view'
 import { ordinal } from '@/lib/recap'
@@ -65,7 +67,7 @@ import { RoomRulesDialog } from './RoomSettings'
 import { StandingsButton, StandingsList } from './Standings'
 import { TurnClock } from './TurnClock'
 import { TurnCountdown } from './TurnCountdown'
-import { useCatchUp } from './useCatchUp'
+import { FRAME_DEAL_MS, useCatchUp } from './useCatchUp'
 import { inQuiet } from '@/lib/multiplayer/slow'
 import { timeLeft } from '@/lib/multiplayer/slowCard'
 
@@ -89,8 +91,18 @@ export function RoomTable({
   // At a slow game, what you missed plays first; until it has, the felt shows it.
   const catchUp = useCatchUp(view)
   const catching = catchUp.frame !== null
-  const hand = catchUp.frame?.hand ?? view.hand!
+  const dealt = catchUp.frame?.hand ?? view.hand!
   const handIndex = catchUp.frame?.index ?? view.handIndex
+  // `hand` is what the player can see: `dealt`, less any board card still in the
+  // air. The server does not wait for those, so the hand may already be over.
+  const { deal, busy, seen } = useBoardDeal(dealt, handIndex, catching)
+  const hand = seen ?? dealt
+  const over = dealt.result !== null
+  const boardHeld = useRoom((s) => s.boardHeld)
+  const boardLanded = useRoom((s) => s.boardLanded)
+  useEffect(() => {
+    if (boardHeld && !busy) boardLanded()
+  }, [boardHeld, busy, boardLanded])
   const act = useRoom((s) => s.act)
   const rebuy = useRoom((s) => s.rebuy)
   const declineRebuy = useRoom((s) => s.declineRebuy)
@@ -109,11 +121,10 @@ export function RoomTable({
   const finish = tableFinishById(useProfile((s) => s.tableFinish))
   const ring = avatarRingById(useProfile((s) => s.avatarRing))
   const dealerButton = dealerButtonById(useProfile((s) => s.dealerButton))
-  const dramaticAnimation = useProfile((s) => s.dramaticAnimation)
   // Hidden at multiplayer tables unless switched on from the console (`pip.showOdds()`).
   const showOdds = useRoomOdds((s) => s.show)
   const tableStyle = useMemo(() => ({ ring, button: dealerButton }), [ring, dealerButton])
-  const seatActions = useSeatActions(hand, handIndex)
+  const seatActions = useSeatActions(dealt, handIndex)
   const showdownMarks = useShowdownMarks(hand)
   const [helpOpen, setHelpOpen] = useState(false)
   const [codeCopied, markCodeCopied] = useCopied()
@@ -185,26 +196,27 @@ export function RoomTable({
   const potWinners = hand.result
     ? Array.from(new Set(hand.result.potsAwarded.flatMap((p) => p.winners)))
     : []
-  const shown = hand.result?.showdown === true
+  // From the hand as dealt: an all-in turns its cards over before the board runs out.
+  const shown = dealt.result?.showdown === true
   const result = settled ? describe(hand, view) : null
 
   const finished = view.phase === 'finished'
   const out = me?.place !== null && me?.place !== undefined
   // The end of the game is the end card, whether you were watching or not:
   // there is nothing left to watch.
-  const showEnd = finished && !catching
+  const showEnd = finished && !catching && !busy
   // Knocked out with the game still on: nobody is sent away. The hand that did
   // it plays out first (you are still in it, settled, until the next deal),
   // then a popup asks whether to stay and watch or leave the table.
-  const seeingBust = settled && hero !== undefined
+  const seeingBust = over && hero !== undefined
   const askOut = out && !finished && !watching && !catching && !seeingBust
   // Busted at a table with buy-ins: asked at once if the table is waiting on
   // you, otherwise once the next hand is dealt, as the knocked-out popup is.
   const deciding = me?.rebuyUntil != null && !finished && !catching
-  const askRebuy = deciding && (!seeingBust || view.dueKind === 'rebuy')
+  const askRebuy = deciding && !busy && (!seeingBust || view.dueKind === 'rebuy')
   // Everybody else, while the table waits on somebody's buy-in.
   const waitingOn =
-    view.dueKind === 'rebuy' && !finished
+    view.dueKind === 'rebuy' && !finished && !busy
       ? view.players.filter((p) => p.rebuyUntil !== null && p.id !== view.you)
       : []
   // Who is talking and who is on camera, drawn in the seat. A seat with
@@ -307,6 +319,18 @@ export function RoomTable({
   const turnMs = slow
     ? (view.settings.moveHours ?? 12) * 60 * 60 * 1000
     : view.settings.turnSeconds * 1000
+  /** What the server's clock leaves a deal, asked as its cards leave the corner. */
+  const dealBudgetMs = () => {
+    if (catching) return FRAME_DEAL_MS
+    return roomDealBudgetMs({
+      settled: over,
+      untilNextHandMs:
+        view.dueKind === 'next-hand' && view.dueAt !== null
+          ? view.dueAt - clockOffset - Date.now()
+          : null,
+      turnMs,
+    })
+  }
   const clock =
     myTurn && view.dueAt !== null && view.dueKind === 'turn' ? (
       <TurnClock dueAt={view.dueAt - clockOffset} totalMs={turnMs} slow={slow} />
@@ -421,8 +445,10 @@ export function RoomTable({
             >
               <TableFelt geometry={g} swatch={finish?.swatch} accent={accent} compact={isMobile} />
               <FeltStage
-                dramaticAnimation={dramaticAnimation}
-                hand={hand}
+                deal={deal}
+                busy={busy}
+                budgetMs={dealBudgetMs}
+                hand={dealt}
                 handIndex={handIndex}
                 geometry={g}
                 seatPoint={seatPoint}
@@ -527,7 +553,7 @@ export function RoomTable({
                     Skip
                   </button>
                 </div>
-              ) : hero && !pending && !myTurn && !settled && view.you ? (
+              ) : hero && !pending && !myTurn && !over && view.you ? (
                 <PreActions
                   hand={hand}
                   handIndex={view.handIndex}

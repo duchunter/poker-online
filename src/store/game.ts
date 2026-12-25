@@ -14,6 +14,7 @@ import { draftCast, profileFor, characterById } from '@/config/cast'
 import { styleFor, randomBankroll } from '@/config/opponents'
 import type { AiProfile } from '@/lib/poker/ai/policy'
 import { blindsAt } from '@/config/blinds'
+import { dealMs, planDeal } from '@/lib/boardAnimation'
 import { cashOutValue, freerollOpen, prizeFor, reviewableVenue, type Venue } from '@/config/venues'
 import { detectAwards, type AwardDef } from '@/lib/awards'
 import { challengerFor, isChallengeTable } from '@/lib/challenge'
@@ -21,6 +22,7 @@ import { emptySeatStats, type SeatStats } from '@/lib/reads'
 import {
   heroDecision,
   readFrom,
+  type Scored,
   scoreDecisions,
   type HandRead,
   type HeroDecision,
@@ -34,6 +36,7 @@ import {
   startReviewSession,
 } from '@/lib/review/session'
 import { buildRecap, type Recap } from '@/lib/recap'
+import { type Asked, ask } from '@/lib/sims/ask'
 import { deviceId } from '@/lib/sync/client'
 import { type Escrow, tableIsBacked } from '@/lib/sync/escrow'
 import {
@@ -46,7 +49,7 @@ import {
   type HandState,
   type SeatConfig,
 } from '@/lib/poker/engine'
-import { decideAction, opponentSelectivity } from '@/lib/poker/ai/policy'
+import { decideAction } from '@/lib/poker/ai/policy'
 import {
   createTableMemory,
   credibility,
@@ -54,8 +57,6 @@ import {
   type TableMemory,
 } from '@/lib/poker/ai/memory'
 import { decideDiscard } from '@/lib/poker/ai/draw'
-import { estimateEquity } from '@/lib/poker/equity'
-import { heroEquity } from '@/lib/poker/heroEquity'
 import { mulberry32, type Card } from '@/lib/poker/cards'
 import { cryptoRng } from '@/lib/cryptoRng'
 import {
@@ -272,12 +273,19 @@ interface GameState {
    * It gates one thing: watching the tournament out after you bust.
    */
   member: boolean
+  /**
+   * New board cards are still in the air (`boardAnimation` above its first level),
+   * and nothing moves until they are down: no AI, no turn, no result.
+   */
+  boardHeld: boolean
 
   sitDown: (venue: Venue, human: { name: string; avatar: AvatarSpec; member: boolean }) => void
   /** Rebuild an interrupted table from its snapshot (no buy-in taken). */
   resumeTable: (venue: Venue, snapshot: TableSnapshot, member: boolean) => void
   act: (action: Action) => void
   nextHand: () => void
+  /** The table's word that every board card is down, which ends `boardHeld`. */
+  boardLanded: () => void
   /** Cash tables only: buy a fresh stack after busting and deal on. */
   rebuy: () => void
   /**
@@ -293,12 +301,12 @@ interface GameState {
   /**
    * A still-live player's chance of taking the pot, for the spectator view.
    *
-   * Computed on demand rather than held in state: it is several Monte Carlo
+   * Asked for on demand rather than held in state: it is several Monte Carlo
    * estimates per player and almost nobody opens more than one seat at a time.
    * Returns null unless the player is actually watching, so this cannot become
    * a way to read equity while a hand is live.
    */
-  spectatorEquity: (playerId: string) => number | null
+  spectatorEquity: (playerId: string) => Asked<number | null> | null
   leave: () => void
 }
 
@@ -307,8 +315,23 @@ let turnTimer: ReturnType<typeof setTimeout> | null = null
 let watchTimer: ReturnType<typeof setTimeout> | null = null
 /** Latched once the spectated table is down to one, so no stray timer deals on. */
 let watchOver = false
+/** Lets a held board go if the screen never says it has landed. */
+let boardTimer: ReturnType<typeof setTimeout> | null = null
+/** How many of this hand's board cards the table has already waited for. */
+let boardWaited = 0
+/**
+ * Worked out while a deal is in the air, for the moment it lands: the player's
+ * odds if they act next, or the scores of a hand that is over. Each belongs to
+ * the hand it was asked about, and is ignored for any other.
+ */
+let oddsAhead: { hand: HandState; odds: Asked<number | null> } | null = null
+let scoresAhead: { hand: HandState; scores: Asked<Scored[]> } | null = null
+/** On top of the deal itself: the staged board may still be downloading. */
+const BOARD_GRACE_MS = 3000
 
 function clearTimers() {
+  if (boardTimer) clearTimeout(boardTimer)
+  boardTimer = null
   if (turnTimer) clearTimeout(turnTimer)
   turnTimer = null
   if (watchTimer) clearTimeout(watchTimer)
@@ -714,6 +737,7 @@ export const useGame = create<GameState>((set, get) => {
       pot: potSize(hand),
     }
     vpipThisHand = new Set()
+    boardWaited = 0
     for (const c of configs) statsFor(c.id).handsDealt++
     set({
       hand,
@@ -733,10 +757,54 @@ export const useGame = create<GameState>((set, get) => {
     progress()
   }
 
+  /**
+   * Hold the hand while a long deal plays. True if there is one to wait for.
+   *
+   * The screen ends the hold (`boardLanded`), because only it knows about a tap
+   * to skip or reduced motion. The timer is for when there is no screen to ask.
+   */
+  function waitForBoard(hand: HandState): boolean {
+    const arriving = hand.community.slice(boardWaited)
+    boardWaited = hand.community.length
+    const level = useProfile.getState().boardAnimation
+    if (arriving.length === 0 || level === 'normal') return false
+    set({ boardHeld: true, aiThinkingId: null, heroEquity: null })
+    thinkAhead(hand)
+    boardTimer = setTimeout(boardLanded, dealMs(planDeal(arriving, level)) + BOARD_GRACE_MS)
+    return true
+  }
+
+  /** Ask now for what the landing needs, so nothing is worked out while the table shakes. */
+  function thinkAhead(hand: HandState) {
+    if (isHandComplete(hand)) {
+      const record = finishedRecord(hand)
+      scoresAhead = {
+        hand,
+        scores: ask({ kind: 'scores', record, max: MAX_REVIEWED_DECISIONS }),
+      }
+    } else if (hand.players[hand.toActIndex]?.id === HUMAN_ID) {
+      oddsAhead = { hand, odds: ask({ kind: 'odds', hand, playerId: HUMAN_ID }) }
+    }
+  }
+
+  function finishedRecord(hand: HandState): HandRecord {
+    const heroStackBefore = get().seats.find((s) => s.id === HUMAN_ID)?.stack ?? 0
+    return buildHandRecord(hand, { ...get(), heroStackBefore })
+  }
+
+  function boardLanded() {
+    if (!get().boardHeld) return
+    if (boardTimer) clearTimeout(boardTimer)
+    boardTimer = null
+    set({ boardHeld: false })
+    progress()
+  }
+
   /** Advance the turn loop: schedule AI, or hand control to the human. */
   function progress() {
     const { hand } = get()
     if (!hand) return
+    if (waitForBoard(hand)) return
 
     if (isHandComplete(hand)) {
       finishHand()
@@ -747,7 +815,12 @@ export const useGame = create<GameState>((set, get) => {
     if (!toAct) return
 
     if (toAct.id === HUMAN_ID) {
-      set({ aiThinkingId: null, heroEquity: computeHeroEquity(hand) })
+      set({ aiThinkingId: null, heroEquity: null })
+      const odds =
+        oddsAhead?.hand === hand ? oddsAhead.odds : ask({ kind: 'odds', hand, playerId: HUMAN_ID })
+      odds.whenIn((equity) => {
+        if (get().hand === hand) set({ heroEquity: equity })
+      })
       sound.play('turn')
       return
     }
@@ -801,9 +874,13 @@ export const useGame = create<GameState>((set, get) => {
     // hero was charged for; the banner's free read takes the biggest of them
     // and the session being kept for review keeps all of them. Scoring twice
     // would be three thousand simulations a hand for one answer.
-    const heroStackBefore = seats.find((s) => s.id === HUMAN_ID)?.stack ?? 0
-    const record = buildHandRecord(hand, { ...get(), heroStackBefore })
-    const scored = scoreDecisions(record, { max: MAX_REVIEWED_DECISIONS })
+    //
+    // A deal that ended the hand has had them worked out while it was in the
+    // air. The scores are seeded by the hand, so they are the same either way.
+    const record = finishedRecord(hand)
+    const scored =
+      (scoresAhead?.hand === hand ? scoresAhead.scores.peek() : undefined) ??
+      scoreDecisions(record, { max: MAX_REVIEWED_DECISIONS })
     // The read prices bets and raises too; the review grades calls and folds.
     const priced = scored.filter(isGraded)
     set({
@@ -1252,6 +1329,7 @@ export const useGame = create<GameState>((set, get) => {
     talk: null,
     cashInvested: 0,
     member: false,
+    boardHeld: false,
 
     sitDown: (venue, human) => {
       clearTimers()
@@ -1346,6 +1424,7 @@ export const useGame = create<GameState>((set, get) => {
         recap: null,
         talk: null,
         cashInvested: venue.buyIn,
+        boardHeld: false,
       })
       // Open the session the review will read, or throw away the last one: a
       // table that is not reviewed must not leave the previous table's session
@@ -1400,6 +1479,7 @@ export const useGame = create<GameState>((set, get) => {
         recap: null,
         talk: null,
         cashInvested: snapshot.cashInvested ?? venue.buyIn,
+        boardHeld: false,
       })
       // A refresh mid-run keeps the session it was collecting — the hands
       // already in it are this table's. Anything else (a stale session from
@@ -1419,6 +1499,8 @@ export const useGame = create<GameState>((set, get) => {
       // `snapshot.handIndex` is the index the hand was dealt at, which is what
       // seeds both the deck and the AI stream.
       armDailyHand(snapshot.handIndex, live.aiDraws)
+      // The board it was left with is already on the table.
+      boardWaited = live.hand.community.length
       set({
         hand: live.hand,
         buttonSeatId: snapshot.buttonSeatId,
@@ -1432,8 +1514,8 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     act: (action) => {
-      const { hand } = get()
-      if (!hand || isHandComplete(hand)) return
+      const { hand, boardHeld } = get()
+      if (!hand || boardHeld || isHandComplete(hand)) return
       const toAct = hand.players[hand.toActIndex]
       if (!toAct || toAct.id !== HUMAN_ID) return
       playActionSound(action, hand)
@@ -1445,6 +1527,8 @@ export const useGame = create<GameState>((set, get) => {
     },
 
     nextHand: dealNextHand,
+
+    boardLanded,
 
     watchItOut: () => {
       const { venue, status, member, seats } = get()
@@ -1472,17 +1556,7 @@ export const useGame = create<GameState>((set, get) => {
       const player = hand.players.find((p) => p.id === playerId)
       if (!player || player.hole.length < 2) return null
       if (player.status === 'folded' || player.status === 'out') return null
-      const opponents = hand.players.filter(
-        (p) => p.id !== playerId && p.status !== 'folded' && p.status !== 'out',
-      )
-      if (opponents.length === 0) return 1
-      return estimateEquity({
-        hole: player.hole,
-        community: hand.community,
-        opponents: opponents.length,
-        opponentSelectivity: opponents.map((p) => opponentSelectivity(hand, p)),
-        iterations: 800,
-      }).equity
+      return ask({ kind: 'odds', hand, playerId })
     },
 
     rebuy: () => {
@@ -1548,6 +1622,7 @@ export const useGame = create<GameState>((set, get) => {
         recap: null,
         talk: null,
         cashInvested: 0,
+        boardHeld: false,
       })
     },
   }
@@ -1570,10 +1645,6 @@ function subtractStats(total: SeatStats, part: SeatStats): SeatStats {
     foldsToBet: total.foldsToBet - part.foldsToBet,
     showdowns: total.showdowns - part.showdowns,
   }
-}
-
-function computeHeroEquity(hand: HandState): number | null {
-  return heroEquity(hand, HUMAN_ID)
 }
 
 /**

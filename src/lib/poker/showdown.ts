@@ -47,6 +47,22 @@ export function showdownCards(hand: HandState): ShowdownCards | null {
   return { winning, inPlay }
 }
 
+/**
+ * A hand as somebody watching the board knows it: only its first `landed`
+ * cards are down, and nobody has been paid for the ones still in the air.
+ */
+export function asLanded(hand: HandState, landed: number): HandState {
+  const payouts = hand.result?.payouts
+  return {
+    ...hand,
+    community: hand.community.slice(0, landed),
+    result: null,
+    players: payouts
+      ? hand.players.map((p) => ({ ...p, stack: p.stack - (payouts[p.id] ?? 0) }))
+      : hand.players,
+  }
+}
+
 /** How one face-up card should look at a showdown: part of the win, out of it, or untouched. */
 export type ShowdownMark = 'win' | 'lose' | null
 

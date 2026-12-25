@@ -17,6 +17,8 @@ import { useRoom } from '@/store/room'
 /** How long each move holds. A new hand and a hand's end linger. */
 const BEAT_MS = 900
 const LINGER_MS = 1600
+/** Of that, how long a street's cards may take to land. */
+export const FRAME_DEAL_MS = 800
 
 export interface CatchUp {
   /** The frame on the felt while catching up, or null once it is the live table. */

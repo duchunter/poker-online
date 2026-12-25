@@ -7,6 +7,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { AvatarSpec } from '@/lib/avatar'
+import type { BoardAnimation } from '@/lib/boardAnimation'
 import { emptySeatStats, type SeatStats } from '@/lib/reads'
 import { STARTING_ROLL } from '@/config/venues'
 import { DEFAULT_CARD_BACK, nearestCardBack } from '@/config/cardBacks'
@@ -175,7 +176,8 @@ export interface ProfileState {
   showOdds: boolean
   /** Short vibration on the physical moments (see lib/haptics). Off by default. */
   haptics: boolean
-  dramaticAnimation: boolean
+  /** How the board's cards land (lib/boardAnimation): the flip, the drop, or the summons. */
+  boardAnimation: BoardAnimation
   /**
    * Table chat in a multiplayer room also shows as a bubble over the speaker's
    * seat. On by default; off keeps chat in its list only.
@@ -320,7 +322,7 @@ export interface ProfileState {
   setHandCoaching: (value: boolean) => void
   setShowOdds: (value: boolean) => void
   setHaptics: (value: boolean) => void
-  setDramaticAnimation: (value: boolean) => void
+  setBoardAnimation: (value: BoardAnimation) => void
   setChatBubbles: (value: boolean) => void
   setShowdownHighlight: (value: boolean) => void
   /** Buy a Chip Shop item: deducts the price, records ownership. No-op if owned or short. */
@@ -366,7 +368,7 @@ export interface ProfileState {
 /** The dealer button everybody starts with — free, and the one already on the table. */
 const DEFAULT_DEALER_BUTTON = DEALER_BUTTONS[0].id
 
-export const PERSIST_VERSION = 29
+export const PERSIST_VERSION = 30
 const PERSIST_KEY = 'pip.profile'
 
 /** A kind you have never answered a spot from. */
@@ -400,7 +402,7 @@ export const useProfile = create<ProfileState>()(
       handCoaching: true,
       showOdds: true,
       haptics: false,
-      dramaticAnimation: true,
+      boardAnimation: 'dramatic',
       chatBubbles: true,
       showdownHighlight: true,
       daily: null,
@@ -522,7 +524,7 @@ export const useProfile = create<ProfileState>()(
       setHandCoaching: (value) => set({ handCoaching: value }),
       setShowOdds: (value) => set({ showOdds: value }),
       setHaptics: (value) => set({ haptics: value }),
-      setDramaticAnimation: (value) => set({ dramaticAnimation: value }),
+      setBoardAnimation: (value) => set({ boardAnimation: value }),
       setChatBubbles: (value) => set({ chatBubbles: value }),
       setShowdownHighlight: (value) => set({ showdownHighlight: value }),
       buyItem: (id, price) =>
@@ -633,7 +635,7 @@ export const useProfile = create<ProfileState>()(
           handCoaching: true,
           showOdds: true,
           haptics: false,
-          dramaticAnimation: true,
+          boardAnimation: 'dramatic',
           chatBubbles: true,
           showdownHighlight: true,
           daily: null,
@@ -818,11 +820,17 @@ export function migrateProfile(persisted: unknown, fromVersion: number): Profile
   // v25 → v26: the win % became something you can switch off. Everybody keeps
   // seeing it until they do.
   if (fromVersion < 26) s.showOdds = true
-  if (fromVersion < 27) s.dramaticAnimation = true
   // v27 → v28: chat bubbles over the seats in a room. On, as for a new profile.
   if (fromVersion < 28) s.chatBubbles = true
   // v28 → v29: the showdown highlight. On, as for a new profile.
   if (fromVersion < 29) s.showdownHighlight = true
+  // v29 → v30: the dramatic switch (v27) became three levels. Off is the flip
+  // it always was; on, or older than the switch, is the drop.
+  if (fromVersion < 30) {
+    const old = s as { dramaticAnimation?: boolean }
+    s.boardAnimation = fromVersion >= 27 && old.dramaticAnimation === false ? 'normal' : 'dramatic'
+    delete old.dramaticAnimation
+  }
   return s
 }
 

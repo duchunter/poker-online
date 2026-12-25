@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { HelpCircle, History } from 'lucide-react'
@@ -14,6 +14,7 @@ import { ShowdownMarksContext, useShowdownMarks } from './showdownMarks'
 import { FeltSeat } from './seat'
 import { TableFelt, TableRoom } from './surface'
 import { FeltStage } from './stage'
+import { useBoardDeal } from './useBoardDeal'
 import { useSeatActions } from './useSeatActions'
 import { HandHistoryDialog } from './HandHistoryDialog'
 import { HandsHelpDialog } from './HandsHelpDialog'
@@ -48,7 +49,7 @@ type Point = { left: string; top: string }
 export function Table() {
   const router = useRouter()
   const {
-    hand,
+    hand: dealt,
     seats,
     venue,
     status,
@@ -66,6 +67,8 @@ export function Table() {
     talk,
     cashInvested,
     member,
+    boardHeld,
+    boardLanded,
     nextHand,
     rebuy,
     watchItOut,
@@ -74,7 +77,6 @@ export function Table() {
   const cardBack = cardBackById(useProfile((s) => s.cardBack))
   const roll = useProfile((s) => s.roll)
   const venueRecords = useProfile((s) => s.venueRecords)
-  const dramaticAnimation = useProfile((s) => s.dramaticAnimation)
   const showOdds = useProfile((s) => s.showOdds)
   // The freeroll offer opens a table, so it is decided on the spendable Roll by
   // the same function the route uses (lib/sitDown). The rebuy below is not: it
@@ -105,7 +107,14 @@ export function Table() {
   // The table finish in play is the cloth. Absent, the plain table: graphite
   // lit in the venue's colour (see `TableFelt`).
   const finish = tableFinishById(useProfile((s) => s.tableFinish))
-  const seatActions = useSeatActions(hand, handIndex)
+  // `hand` is what the player can see: `dealt`, less any board card still in
+  // the air. The store waits for those while a long deal plays (`boardHeld`),
+  // and this lets it go once they are down, or at once if none are coming.
+  const { deal, busy, seen: hand } = useBoardDeal(dealt, handIndex)
+  useEffect(() => {
+    if (boardHeld && !busy) boardLanded()
+  }, [boardHeld, busy, boardLanded])
+  const seatActions = useSeatActions(dealt, handIndex)
   const showdownMarks = useShowdownMarks(hand)
 
   // The spectator's peek at an open seat, memoised on the hand rather than
@@ -138,10 +147,21 @@ export function Table() {
         ].join('|')
       : ''
 
-  const spectatorWin = useMemo(
-    () => (status === 'watching' && viewId && spectatorKey ? spectatorEquity(viewId) : null),
-    [status, viewId, spectatorEquity, spectatorKey],
+  const [spectatorOdds, setSpectatorOdds] = useState<{ key: string; win: number | null } | null>(
+    null,
   )
+  useEffect(() => {
+    if (status !== 'watching' || !viewId || !spectatorKey) return
+    let gone = false
+    spectatorEquity(viewId)?.whenIn((win) => {
+      if (!gone) setSpectatorOdds({ key: spectatorKey, win })
+    })
+    return () => {
+      gone = true
+    }
+  }, [status, viewId, spectatorEquity, spectatorKey])
+  const spectatorWin =
+    status === 'watching' && spectatorOdds?.key === spectatorKey ? spectatorOdds.win : null
 
   const metaById = useMemo(() => new Map(seats.map((s) => [s.id, s])), [seats])
 
@@ -156,7 +176,7 @@ export function Table() {
   const toggleMark = (i: number) =>
     setMarked((prev) => (prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i]))
 
-  if (!hand || !venue) return <div className="min-h-dvh" />
+  if (!dealt || !hand || !venue) return <div className="min-h-dvh" />
 
   const buttonPlayerId = hand.players[hand.buttonIndex]?.id
   const activeId = hand.players[hand.toActIndex]?.id
@@ -173,7 +193,8 @@ export function Table() {
   // busting and the table being down to one are the same moment, and a button
   // that ends the tournament it offered to show you is worse than no button.
   const canWatch = member && !venue.cash && seats.filter((s) => s.stack > 0).length > 1
-  const showdownReveal = hand.result?.showdown === true
+  // From the hand as dealt: an all-in turns its cards over before the board runs out.
+  const showdownReveal = dealt.result?.showdown === true
   // Spectating after busting: the cards are face up because there is nothing
   // left to protect. The player is out, the run is recorded, and nothing they
   // learn here can be played — which is the whole reason this is allowed to
@@ -228,11 +249,21 @@ export function Table() {
           },
         }
       : null
-  const cashOutAndLeave = () => {
+  /** Pay for the stack you stand up with. */
+  const cashOut = () => {
+    // A hand can be over with its last cards still landing. Settle it first: the
+    // chips it pays are yours, and a run it ended has already been paid out.
+    boardLanded()
+    const table = useGame.getState()
+    if (table.status === 'won' || table.status === 'busted') return
+    const stack = table.hand?.players.find((p) => p.id === 'hero')?.stack
     // `cashOutValue` handles the freeroll (the stack is the house's, so it pays
     // nothing) and the two venues whose table stack isn't the buy-in.
-    if (hero) adjustRoll(cashOutValue(venue, hero.stack))
+    if (stack !== undefined) adjustRoll(cashOutValue(venue, stack))
     useProfile.getState().recordRollPoint()
+  }
+  const cashOutAndLeave = () => {
+    cashOut()
     goHome()
   }
   // Offered only where there is a session to read and only to somebody it is
@@ -246,8 +277,7 @@ export function Table() {
     router.push('/game/review')
   }
   const cashOutAndReview = () => {
-    if (hero) adjustRoll(cashOutValue(venue, hero.stack))
-    useProfile.getState().recordRollPoint()
+    cashOut()
     goReview()
   }
   const selectSeat = (id: string) => {
@@ -341,7 +371,13 @@ export function Table() {
       </button>
     </motion.div>
   ) : (
-    <ActionBar hand={hand} marked={marked} onDrawn={() => setMarked([])} />
+    <ActionBar
+      hand={hand}
+      marked={marked}
+      onDrawn={() => setMarked([])}
+      // Not your move until you can see what you are moving on.
+      locked={boardHeld}
+    />
   )
 
   // Table talk lives with the pot, just under it, in the middle of the cloth
@@ -442,8 +478,9 @@ export function Table() {
               />
 
               <FeltStage
-                dramaticAnimation={dramaticAnimation}
-                hand={hand}
+                deal={deal}
+                busy={busy}
+                hand={dealt}
                 handIndex={handIndex}
                 geometry={g}
                 seatPoint={seatPoint}

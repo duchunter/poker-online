@@ -63,7 +63,7 @@ sitDown(venue, human)
 
 progress()
   ├─ hand complete → finishHand()
-  ├─ human to act  → set heroEquity, wait for act()
+  ├─ human to act  → ask for heroEquity (lib/sims), wait for act()
   └─ AI to act     → setTimeout(delay) → decideAction() → applyAction() → progress()
 
 finishHand()
@@ -79,6 +79,11 @@ nextHand()  // "Next hand" button during handover → deal next, button rotates
 Pacing: `AI_DELAY_IN_HAND` (~1050ms) while the human is live, `AI_DELAY_FOLDED` (~450ms)
 once folded. Between hands the game **pauses on the result** and waits for **"Next hand"** —
 no auto-advance.
+
+Above the Normal level of the card animation a deal takes up to a few seconds (longer at
+Wibu), so the store holds the hand (`boardHeld`) whenever board cards arrive: no AI, no turn, no result. The table calls
+`boardLanded()` once they are down, and a timer does it if no table is there to. `leave()`
+during a hold drops the hand as it does mid-hand; standing up from the dialog settles it first.
 
 **Blind escalation** (`config/blinds.ts`, unit-tested): blinds rise every
 `HANDS_PER_LEVEL` (6) hands through `LEVEL_MULTIPLIERS` (×1, ×2, ×3, ×4, ×6, ×8, …

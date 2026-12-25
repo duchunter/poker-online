@@ -371,6 +371,17 @@ Set before the deal, like the other rules. Not slow games, not quick match.
 Tested in `tests/multiplayerShowdownPause.test.ts`. Needs `pnpm rooms:deploy`: the server runs the
 reducer.
 
+## Card animation (2026-12-25)
+
+How the board lands is each player's own setting, and the server knows nothing about it. Above
+the Normal level the browser fits the deal to the server's clock instead (`roomDealBudgetMs`,
+`planDeal` in `src/lib/boardAnimation.ts`): a third of a turn while there is betting to come,
+and what is left of the pause before the next hand once there is not. Over budget, the
+lowest-ranked slams or summons become quick drops. A new street or a result lands whatever is still in
+the air. Until the last card is down the table hides how the hand ended: the result, the pot,
+the stacks, the highlight and the sounds. Your buttons work throughout. A slow game catching
+up plays at Dramatic, inside 800 ms a street.
+
 ## Reporting, blocking and muting (2026-10-11)
 
 For App Store guideline 1.2, and because people deserve them. Tap any person at a private
