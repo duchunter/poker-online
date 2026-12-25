@@ -22,6 +22,7 @@ import { emptySeatStats, type SeatStats } from '@/lib/reads'
 import {
   heroDecision,
   readFrom,
+  type Scored,
   scoreDecisions,
   type HandRead,
   type HeroDecision,
@@ -35,6 +36,7 @@ import {
   startReviewSession,
 } from '@/lib/review/session'
 import { buildRecap, type Recap } from '@/lib/recap'
+import { type Asked, ask } from '@/lib/sims/ask'
 import { deviceId } from '@/lib/sync/client'
 import { type Escrow, tableIsBacked } from '@/lib/sync/escrow'
 import {
@@ -47,7 +49,7 @@ import {
   type HandState,
   type SeatConfig,
 } from '@/lib/poker/engine'
-import { decideAction, opponentSelectivity } from '@/lib/poker/ai/policy'
+import { decideAction } from '@/lib/poker/ai/policy'
 import {
   createTableMemory,
   credibility,
@@ -55,8 +57,6 @@ import {
   type TableMemory,
 } from '@/lib/poker/ai/memory'
 import { decideDiscard } from '@/lib/poker/ai/draw'
-import { estimateEquity } from '@/lib/poker/equity'
-import { heroEquity } from '@/lib/poker/heroEquity'
 import { mulberry32, type Card } from '@/lib/poker/cards'
 import { cryptoRng } from '@/lib/cryptoRng'
 import {
@@ -301,12 +301,12 @@ interface GameState {
   /**
    * A still-live player's chance of taking the pot, for the spectator view.
    *
-   * Computed on demand rather than held in state: it is several Monte Carlo
+   * Asked for on demand rather than held in state: it is several Monte Carlo
    * estimates per player and almost nobody opens more than one seat at a time.
    * Returns null unless the player is actually watching, so this cannot become
    * a way to read equity while a hand is live.
    */
-  spectatorEquity: (playerId: string) => number | null
+  spectatorEquity: (playerId: string) => Asked<number | null> | null
   leave: () => void
 }
 
@@ -319,6 +319,13 @@ let watchOver = false
 let boardTimer: ReturnType<typeof setTimeout> | null = null
 /** How many of this hand's board cards the table has already waited for. */
 let boardWaited = 0
+/**
+ * Worked out while a deal is in the air, for the moment it lands: the player's
+ * odds if they act next, or the scores of a hand that is over. Each belongs to
+ * the hand it was asked about, and is ignored for any other.
+ */
+let oddsAhead: { hand: HandState; odds: Asked<number | null> } | null = null
+let scoresAhead: { hand: HandState; scores: Asked<Scored[]> } | null = null
 /** On top of the deal itself: the staged board may still be downloading. */
 const BOARD_GRACE_MS = 3000
 
@@ -762,8 +769,27 @@ export const useGame = create<GameState>((set, get) => {
     const level = useProfile.getState().boardAnimation
     if (arriving.length === 0 || level === 'normal') return false
     set({ boardHeld: true, aiThinkingId: null, heroEquity: null })
+    thinkAhead(hand)
     boardTimer = setTimeout(boardLanded, dealMs(planDeal(arriving, level)) + BOARD_GRACE_MS)
     return true
+  }
+
+  /** Ask now for what the landing needs, so nothing is worked out while the table shakes. */
+  function thinkAhead(hand: HandState) {
+    if (isHandComplete(hand)) {
+      const record = finishedRecord(hand)
+      scoresAhead = {
+        hand,
+        scores: ask({ kind: 'scores', record, max: MAX_REVIEWED_DECISIONS }),
+      }
+    } else if (hand.players[hand.toActIndex]?.id === HUMAN_ID) {
+      oddsAhead = { hand, odds: ask({ kind: 'odds', hand, playerId: HUMAN_ID }) }
+    }
+  }
+
+  function finishedRecord(hand: HandState): HandRecord {
+    const heroStackBefore = get().seats.find((s) => s.id === HUMAN_ID)?.stack ?? 0
+    return buildHandRecord(hand, { ...get(), heroStackBefore })
   }
 
   function boardLanded() {
@@ -789,7 +815,12 @@ export const useGame = create<GameState>((set, get) => {
     if (!toAct) return
 
     if (toAct.id === HUMAN_ID) {
-      set({ aiThinkingId: null, heroEquity: computeHeroEquity(hand) })
+      set({ aiThinkingId: null, heroEquity: null })
+      const odds =
+        oddsAhead?.hand === hand ? oddsAhead.odds : ask({ kind: 'odds', hand, playerId: HUMAN_ID })
+      odds.whenIn((equity) => {
+        if (get().hand === hand) set({ heroEquity: equity })
+      })
       sound.play('turn')
       return
     }
@@ -843,9 +874,13 @@ export const useGame = create<GameState>((set, get) => {
     // hero was charged for; the banner's free read takes the biggest of them
     // and the session being kept for review keeps all of them. Scoring twice
     // would be three thousand simulations a hand for one answer.
-    const heroStackBefore = seats.find((s) => s.id === HUMAN_ID)?.stack ?? 0
-    const record = buildHandRecord(hand, { ...get(), heroStackBefore })
-    const scored = scoreDecisions(record, { max: MAX_REVIEWED_DECISIONS })
+    //
+    // A deal that ended the hand has had them worked out while it was in the
+    // air. The scores are seeded by the hand, so they are the same either way.
+    const record = finishedRecord(hand)
+    const scored =
+      (scoresAhead?.hand === hand ? scoresAhead.scores.peek() : undefined) ??
+      scoreDecisions(record, { max: MAX_REVIEWED_DECISIONS })
     // The read prices bets and raises too; the review grades calls and folds.
     const priced = scored.filter(isGraded)
     set({
@@ -1521,17 +1556,7 @@ export const useGame = create<GameState>((set, get) => {
       const player = hand.players.find((p) => p.id === playerId)
       if (!player || player.hole.length < 2) return null
       if (player.status === 'folded' || player.status === 'out') return null
-      const opponents = hand.players.filter(
-        (p) => p.id !== playerId && p.status !== 'folded' && p.status !== 'out',
-      )
-      if (opponents.length === 0) return 1
-      return estimateEquity({
-        hole: player.hole,
-        community: hand.community,
-        opponents: opponents.length,
-        opponentSelectivity: opponents.map((p) => opponentSelectivity(hand, p)),
-        iterations: 800,
-      }).equity
+      return ask({ kind: 'odds', hand, playerId })
     },
 
     rebuy: () => {
@@ -1620,10 +1645,6 @@ function subtractStats(total: SeatStats, part: SeatStats): SeatStats {
     foldsToBet: total.foldsToBet - part.foldsToBet,
     showdowns: total.showdowns - part.showdowns,
   }
-}
-
-function computeHeroEquity(hand: HandState): number | null {
-  return heroEquity(hand, HUMAN_ID)
 }
 
 /**

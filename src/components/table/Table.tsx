@@ -147,10 +147,21 @@ export function Table() {
         ].join('|')
       : ''
 
-  const spectatorWin = useMemo(
-    () => (status === 'watching' && viewId && spectatorKey ? spectatorEquity(viewId) : null),
-    [status, viewId, spectatorEquity, spectatorKey],
+  const [spectatorOdds, setSpectatorOdds] = useState<{ key: string; win: number | null } | null>(
+    null,
   )
+  useEffect(() => {
+    if (status !== 'watching' || !viewId || !spectatorKey) return
+    let gone = false
+    spectatorEquity(viewId)?.whenIn((win) => {
+      if (!gone) setSpectatorOdds({ key: spectatorKey, win })
+    })
+    return () => {
+      gone = true
+    }
+  }, [status, viewId, spectatorEquity, spectatorKey])
+  const spectatorWin =
+    status === 'watching' && spectatorOdds?.key === spectatorKey ? spectatorOdds.win : null
 
   const metaById = useMemo(() => new Map(seats.map((s) => [s.id, s])), [seats])
 

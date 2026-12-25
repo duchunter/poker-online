@@ -63,7 +63,7 @@ sitDown(venue, human)
 
 progress()
   ├─ hand complete → finishHand()
-  ├─ human to act  → set heroEquity, wait for act()
+  ├─ human to act  → ask for heroEquity (lib/sims), wait for act()
   └─ AI to act     → setTimeout(delay) → decideAction() → applyAction() → progress()
 
 finishHand()

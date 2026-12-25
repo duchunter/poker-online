@@ -184,7 +184,12 @@ blips in keeping with the anti-casino aesthetic, not casino jingles.
       cloth: a level changes how a card lands, never how it reads.
     - Dramatic and Wibu share one stage (`src/components/table/board/`), built on GSAP and
       fetched once a table opens, so Normal never downloads it. Cards already down when a
-      table opens just lie there. Its colours are artwork and live in `board/themes.ts`,
+      table opens just lie there. Three things keep a deal smooth: the stage is mounted
+      from the start of the hand, not at the flop; its clock starts only once the cards are
+      drawn; and the table and the camera are layers of their own (`will-change`) while they
+      shake, so the felt is not painted again at every step. (Playing the effects once,
+      unseen, to warm them up was tried: it cost the first deal a frame, with no gain to show for it.)
+      Its colours are artwork and live in `board/themes.ts`,
       outside the theme tokens. Lengths, and which cards get an entrance, are in
       `src/lib/boardAnimation.ts`; how long a table waits is in
       [game-flow.md](./game-flow.md) and [multiplayer.md](./multiplayer.md).

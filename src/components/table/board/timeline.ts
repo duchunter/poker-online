@@ -147,6 +147,7 @@ export class SummonStage {
   private playing: Playing | null = null
   private resizeTimer: ReturnType<typeof setTimeout> | undefined
   private lateTimer: ReturnType<typeof setTimeout> | undefined
+  private startFrame = 0
 
   /**
    * `felt` is the whole screen the overlay covers, `table` the part of it that
@@ -189,8 +190,15 @@ export class SummonStage {
     }
     const playing = this.cast(deal)
     this.playing = playing
+    // Kept as one picture while it shakes. Otherwise the browser paints the
+    // felt, the seats and the chips again at every step of the zoom.
+    this.table.style.willChange = 'transform'
     this.build(playing)
-    playing.timeline.play()
+    // Setting up takes a frame or two, and so does whatever dealt the cards. The
+    // clock starts once they are drawn, so none of it is missing from the flight.
+    this.startFrame = requestAnimationFrame(() => {
+      this.startFrame = requestAnimationFrame(() => playing.timeline.play())
+    })
     // The timeline slows down when frames are dropped, and what is waiting on
     // these cards (a room's clock, the game's own hold) does not.
     this.lateTimer = setTimeout(
@@ -273,7 +281,9 @@ export class SummonStage {
     const playing = this.playing
     if (!playing) return
     this.playing = null
+    cancelAnimationFrame(this.startFrame)
     playing.timeline.revert()
+    this.table.style.willChange = ''
     for (const { shadow, flyer } of playing.drops) {
       shadow.remove()
       flyer.remove()

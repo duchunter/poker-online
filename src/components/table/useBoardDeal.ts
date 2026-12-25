@@ -17,7 +17,10 @@ import { useStagedBoard } from './useStagedBoard'
 import type { StagedBoard } from './board/StagedBoard'
 
 export interface BoardDeal {
-  /** Null while the board that was asked for is still being fetched. */
+  /**
+   * Null while the board that was asked for is still being fetched. Given before
+   * the flop too, so a staged board is set up by the time there is one to deal.
+   */
   level: BoardAnimation | null
   Board: typeof StagedBoard | null
   calm: boolean
@@ -49,20 +52,19 @@ export function useBoardDeal(
   }>({ handIndex, level: null, start: count, landed: count })
   let now = state
   if (now.handIndex !== handIndex) now = { handIndex, level: null, start: 0, landed: 0 }
-  if (now.level === null && count > 0) {
-    const level =
-      !staged || board === 'failed'
-        ? 'normal'
-        : board === null
-          ? null
-          : replaying
-            ? 'dramatic'
-            : setting
-    if (level) now = { ...now, level }
-  }
+  const next =
+    !staged || board === 'failed'
+      ? 'normal'
+      : board === null
+        ? null
+        : replaying
+          ? 'dramatic'
+          : setting
+  if (now.level === null && count > 0 && next) now = { ...now, level: next }
   if (now !== state) setState(now)
 
-  const { level, start, landed } = now
+  const { start, landed } = now
+  const level = now.level ?? (count === 0 ? next : null)
   const busy = level !== 'normal' && !calm && count > landed
   const seen = useMemo(() => (busy && hand ? asLanded(hand, landed) : hand), [busy, hand, landed])
 

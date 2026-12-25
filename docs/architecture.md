@@ -117,7 +117,7 @@ play/[venue]/page.tsx
   └─ useGame.sitDown(venue, human)                 // pay buy-in; everyone stacks = buy-in
        └─ startHand(...)  (engine)                 // deal, blinds
             └─ progress()                          // whose turn?
-                 ├─ human → compute equity, wait for act()
+                 ├─ human → ask for equity (lib/sims), wait for act()
                  └─ AI    → setTimeout → decideAction() → applyAction() → progress()
        └─ hand complete → finishHand()             // eliminate busts; next hand OR bust/win
 ```
@@ -143,14 +143,19 @@ choreography (timers, sounds, transitions) on top.
   the git SHA at build (`scripts/stamp-sw.mjs`) so every deploy busts the cache; a new
   version waits and prompts to reload rather than swapping under the player. See
   [development.md](./development.md#versioning--cache-busting).
-- **AI on the main thread.** Equity sims (up to ~1800 iters) run synchronously inside
-  the AI's turn timer. Fine today; the obvious future optimization is a Web Worker.
+- **The player's sims run in a worker.** `lib/sims/` answers the odds on your turn, a
+  spectator's odds, and the scores of a finished hand away from the page, because the moment
+  they are wanted is the moment a card lands. While a deal is in the air the store asks ahead
+  for what the landing will need (`thinkAhead`). Without a worker (offline before it was
+  fetched) the page works them out itself.
+- **AI on the main thread.** The bots' own equity sims (up to ~1800 iters) run synchronously
+  inside the AI's turn timer. Tens of milliseconds at Hold'em; one to three seconds at Omaha.
 - **No account needed, no real money.** Chips are play money; the display currency is a
   cosmetic per-player choice (`config/currencies.ts`, `useMoney()`).
 
 ## Known limitations / future work
 
-- AI equity is main-thread (see above) → Web Worker candidate.
+- AI equity is main-thread (see above) → next for the `lib/sims/` worker, Omaha above all.
 - SFX are synthesised; `howler` is present to swap in real samples without touching callers.
 - Opponent hole cards are revealed only at showdown (hidden during play).
 - The game store keeps a little **module-level mutable state** (`heroLowTide`,
